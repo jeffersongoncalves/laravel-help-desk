@@ -5,6 +5,7 @@ namespace JeffersonGoncalves\HelpDesk\Services;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use JeffersonGoncalves\HelpDesk\Contracts\AttachmentRepository;
 use JeffersonGoncalves\HelpDesk\Events\AttachmentAdded;
 use JeffersonGoncalves\HelpDesk\Events\AttachmentRemoved;
@@ -48,7 +49,10 @@ class AttachmentService implements AttachmentRepository
         $disk = config('help-desk.ticket.attachment_disk', 'local');
         $storagePath = config('help-desk.ticket.attachment_path', 'help-desk/attachments');
 
-        $destination = $storagePath.'/'.$ticket->uuid.'/'.basename($filePath);
+        // A generated name, as in store(): the source's basename can repeat
+        // (tempnam() on Windows has ~65k names), overwriting an earlier file.
+        $extension = pathinfo($filePath, PATHINFO_EXTENSION);
+        $destination = $storagePath.'/'.$ticket->uuid.'/'.Str::random(40).($extension === '' ? '' : '.'.$extension);
         Storage::disk($disk)->put($destination, file_get_contents($filePath));
 
         $attachment = TicketAttachment::create([
