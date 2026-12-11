@@ -44,6 +44,27 @@ it('deletes an attachment and removes the file', function () {
     Event::assertDispatched(AttachmentRemoved::class);
 });
 
+it('does not overwrite an earlier attachment whose source had the same name', function () {
+    $paths = [];
+
+    foreach (['first', 'second'] as $contents) {
+        $dir = sys_get_temp_dir().'/help-desk-'.uniqid($contents, true);
+        mkdir($dir);
+        file_put_contents("{$dir}/report.pdf", $contents);
+
+        $paths[$contents] = $this->service
+            ->storeFromPath($this->ticket, "{$dir}/report.pdf", 'report.pdf', 'application/pdf', strlen($contents), $this->uploader)
+            ->file_path;
+
+        unlink("{$dir}/report.pdf");
+        rmdir($dir);
+    }
+
+    expect(Storage::disk('local')->get($paths['first']))->toBe('first')
+        ->and(Storage::disk('local')->get($paths['second']))->toBe('second')
+        ->and($paths['first'])->toEndWith('.pdf');
+});
+
 it('validates allowed extensions', function () {
     expect($this->service->isAllowedExtension('pdf'))->toBeTrue()
         ->and($this->service->isAllowedExtension('PDF'))->toBeTrue()
