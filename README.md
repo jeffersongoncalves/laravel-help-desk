@@ -1104,7 +1104,7 @@ If you want to handle events yourself:
 
 ### Outbound Notifications
 
-Notifications are sent automatically when events occur (configurable via `notifications.notify_on`). Email threading is supported via `Message-ID`, `In-Reply-To`, and `References` headers.
+Notifications are sent automatically when events occur (configurable via `notifications.notify_on`). Email threading is supported via `Message-ID`, `In-Reply-To`, and `References` headers. The emails carry `Auto-Submitted` and `X-Auto-Response-Suppress` headers, so an out-of-office should not answer them.
 
 | Event | Recipients |
 |-------|------------|

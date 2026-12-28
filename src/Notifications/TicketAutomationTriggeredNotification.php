@@ -6,10 +6,12 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use JeffersonGoncalves\HelpDesk\Concerns\MarksMailAsAutomated;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 
 class TicketAutomationTriggeredNotification extends Notification implements ShouldQueue
 {
+    use MarksMailAsAutomated;
     use Queueable;
 
     public function __construct(
@@ -25,7 +27,7 @@ class TicketAutomationTriggeredNotification extends Notification implements Shou
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        $message = (new MailMessage)
             ->subject(__('help-desk::notifications.automation_triggered.subject', [
                 'reference' => $this->ticket->reference_number,
             ]))
@@ -35,6 +37,8 @@ class TicketAutomationTriggeredNotification extends Notification implements Shou
                 'title' => $this->ticket->title,
             ]))
             ->action(__('help-desk::notifications.automation_triggered.action'), $this->ticket->notificationUrl($notifiable));
+
+        return $this->markAsAutomated($message);
     }
 
     public function toArray(object $notifiable): array

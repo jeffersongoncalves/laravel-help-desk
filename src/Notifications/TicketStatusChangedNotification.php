@@ -6,11 +6,13 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use JeffersonGoncalves\HelpDesk\Concerns\MarksMailAsAutomated;
 use JeffersonGoncalves\HelpDesk\Enums\TicketStatus;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 
 class TicketStatusChangedNotification extends Notification implements ShouldQueue
 {
+    use MarksMailAsAutomated;
     use Queueable;
 
     public function __construct(
@@ -46,7 +48,7 @@ class TicketStatusChangedNotification extends Notification implements ShouldQueu
             $this->addThreadingHeaders($message);
         }
 
-        return $message;
+        return $this->markAsAutomated($message);
     }
 
     public function toArray(object $notifiable): array
