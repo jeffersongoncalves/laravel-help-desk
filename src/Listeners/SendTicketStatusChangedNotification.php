@@ -2,12 +2,12 @@
 
 namespace JeffersonGoncalves\HelpDesk\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use JeffersonGoncalves\HelpDesk\Enums\TicketStatus;
 use JeffersonGoncalves\HelpDesk\Events\TicketStatusChanged;
 use JeffersonGoncalves\HelpDesk\Notifications\TicketStatusChangedNotification;
 
-class SendTicketStatusChangedNotification implements ShouldQueue
+class SendTicketStatusChangedNotification implements ShouldQueueAfterCommit
 {
     public function handle(TicketStatusChanged $event): void
     {

@@ -2,14 +2,14 @@
 
 namespace JeffersonGoncalves\HelpDesk\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Database\Eloquent\Model;
 use JeffersonGoncalves\HelpDesk\Events\CommentAdded;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketWatcher;
 use JeffersonGoncalves\HelpDesk\Notifications\NewCommentNotification;
 
-class SendCommentAddedNotification implements ShouldQueue
+class SendCommentAddedNotification implements ShouldQueueAfterCommit
 {
     public function handle(CommentAdded $event): void
     {

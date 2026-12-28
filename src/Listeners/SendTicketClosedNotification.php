@@ -2,11 +2,11 @@
 
 namespace JeffersonGoncalves\HelpDesk\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use JeffersonGoncalves\HelpDesk\Events\TicketClosed;
 use JeffersonGoncalves\HelpDesk\Notifications\TicketClosedNotification;
 
-class SendTicketClosedNotification implements ShouldQueue
+class SendTicketClosedNotification implements ShouldQueueAfterCommit
 {
     public function handle(TicketClosed $event): void
     {
