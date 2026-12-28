@@ -2,11 +2,11 @@
 
 namespace JeffersonGoncalves\HelpDesk\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use JeffersonGoncalves\HelpDesk\Events\TicketCreated;
 use JeffersonGoncalves\HelpDesk\Notifications\TicketCreatedNotification;
 
-class SendTicketCreatedNotification implements ShouldQueue
+class SendTicketCreatedNotification implements ShouldQueueAfterCommit
 {
     public function handle(TicketCreated $event): void
     {

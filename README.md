@@ -1104,7 +1104,7 @@ If you want to handle events yourself:
 
 ### Outbound Notifications
 
-Notifications are sent automatically when events occur (configurable via `notifications.notify_on`). Email threading is supported via `Message-ID`, `In-Reply-To`, and `References` headers.
+Notifications are sent automatically when events occur (configurable via `notifications.notify_on`). They wait for the surrounding database transaction to commit, so a rolled back change sends nothing. Email threading is supported via `Message-ID`, `In-Reply-To`, and `References` headers.
 
 | Event | Recipients |
 |-------|------------|
