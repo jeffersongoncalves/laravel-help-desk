@@ -101,21 +101,88 @@ class EmailParser
         return null;
     }
 
+    /**
+     * Remove the earlier message a mail client quotes below a reply. Text the
+     * sender wrote below or between quoted lines is kept, with the quote.
+     */
     public function cleanTextBody(string $body): string
     {
-        // Remove common email signatures and quoted text
         $lines = explode("\n", $body);
-        $cleanLines = [];
+        $hasMarkedQuote = (bool) preg_grep('/^\s*>/', $lines);
 
-        foreach ($lines as $line) {
-            // Stop at common reply indicators
-            if (preg_match('/^(>|On .+ wrote:|---+\s*Original Message)/i', trim($line))) {
+        foreach ($lines as $i => $line) {
+            // Some clients do not mark the earlier message with ">"
+            $unmarkedQuote = ! $hasMarkedQuote && $this->isEnglishAttribution($line) && $this->isAttribution($line);
+
+            if ($unmarkedQuote || preg_match('/^---+\s*Original Message/i', trim($line))) {
+                $lines = array_slice($lines, 0, $i);
+
                 break;
             }
-            $cleanLines[] = $line;
         }
 
-        return trim(implode("\n", $cleanLines));
+        $end = count($lines);
+
+        while ($end > 0 && preg_match('/^\s*(>|$)/', $lines[$end - 1])) {
+            $end--;
+        }
+
+        // Without a quote at the end there is no attribution to remove
+        if (! preg_grep('/^\s*>/', array_slice($lines, $end))) {
+            return trim(implode("\n", $lines));
+        }
+
+        // Mail clients wrap a long "On ... wrote:" over two or three lines
+        for ($length = 1; $length <= min(3, $end) && trim($lines[$end - $length]) !== ''; $length++) {
+            $parts = array_map('trim', array_slice($lines, $end - $length, $length));
+            $attribution = implode(' ', $parts);
+
+            if (($length === 1 && $this->isEnglishAttribution($attribution)) || ($this->isAttribution($attribution) && $this->isWrapped($parts))) {
+                $end -= $length;
+
+                break;
+            }
+        }
+
+        return trim(implode("\n", array_slice($lines, 0, $end)));
+    }
+
+    /**
+     * Whether a line reads like "On Mon, Jan 1, 2024 at 10:00 AM Jane Doe
+     * <jane@example.com> wrote:", in any language: a year, a time and an
+     * address in angle brackets, closed with a colon.
+     */
+    protected function isAttribution(string $line): bool
+    {
+        $line = trim($line);
+
+        return strlen($line) <= 300
+            && str_ends_with($line, ':')
+            && preg_match('/\b\d{4}\b/', $line)
+            && preg_match('/\d[:.]\d{2}/', $line)
+            && preg_match('/<\s*[^\s<>@]+@[^\s<>@]+>/', $line);
+    }
+
+    /**
+     * Whether the lines are one line that a mail client wrapped: each was too
+     * long to take the next word. A shorter line above is text of the sender.
+     *
+     * @param  list<string>  $lines
+     */
+    protected function isWrapped(array $lines): bool
+    {
+        for ($i = 1; $i < count($lines); $i++) {
+            if (mb_strlen($lines[$i - 1].' '.strtok($lines[$i], ' ')) <= 70) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    protected function isEnglishAttribution(string $line): bool
+    {
+        return (bool) preg_match('/^On .+ wrote:$/i', trim($line));
     }
 
     protected function parseEmailFromString(string $value): ?string

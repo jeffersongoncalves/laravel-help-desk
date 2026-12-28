@@ -193,6 +193,26 @@ it('fetches the attachments of a received resend email', function () {
     expect($attachments)->toBe([['id' => 'att_1', 'filename' => 'file.pdf']]);
 });
 
+it('stores a resend reply without the quoted message', function () {
+    config()->set('help-desk.email.inbound.resend.api_key', 're_test_key');
+
+    Http::fake(['api.resend.com/*' => Http::response([
+        'text' => "Thanks, that works.\n\nOn Mon, Jan 1, 2024 at 10:00 AM Support <support@example.com> wrote:\n> Did you try again?",
+    ])]);
+
+    app(ResendWebhookController::class)(Request::create('/', 'POST', [
+        'type' => 'email.received',
+        'data' => [
+            'message_id' => '<abc@resend>',
+            'email_id' => 'email_123',
+            'from' => 'sender@example.com',
+            'to' => ['support@example.com'],
+        ],
+    ]));
+
+    expect(InboundEmail::sole()->text_body)->toBe('Thanks, that works.');
+});
+
 it('verifies a valid resend svix signature', function () {
     $rawSecret = 'raw-secret-bytes';
     $secret = 'whsec_'.base64_encode($rawSecret);

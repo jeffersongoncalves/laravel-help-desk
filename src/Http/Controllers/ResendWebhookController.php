@@ -36,7 +36,7 @@ class ResendWebhookController extends Controller
 
         if ($emailId && $apiKey) {
             $emailContent = $this->resendDriver->fetchEmailContent($emailId, $apiKey);
-            $parsedEmail['text_body'] = $emailContent['text_body'];
+            $parsedEmail['text_body'] = $this->emailParser->parse($emailContent)['text_body'];
             $parsedEmail['html_body'] = $emailContent['html_body'];
             $parsedEmail['in_reply_to'] = $emailContent['in_reply_to'] ?? $parsedEmail['in_reply_to'];
             $parsedEmail['references'] = $emailContent['references'] ?? $parsedEmail['references'];

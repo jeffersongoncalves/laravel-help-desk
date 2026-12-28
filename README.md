@@ -1255,6 +1255,8 @@ When an inbound email is received, the package resolves it to an existing ticket
 
 If no match is found, a new ticket is created.
 
+The earlier message below a reply is left out when the mail client marks it with `>`, an "On ... wrote:" line or "Original Message". When the sender answers below or between lines marked with `>`, the whole text is kept.
+
 ### Automatic Replies
 
 An out-of-office does not become a ticket or a comment. The email is kept as an `InboundEmail` with the status `ignored`, until `help-desk:clean-emails` deletes it. This applies to:

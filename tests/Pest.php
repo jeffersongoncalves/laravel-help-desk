@@ -33,6 +33,7 @@ uses(TestCase::class)
         config()->set('help-desk.app.name', null);
         config()->set('help-desk.scope_to_app', false);
         config()->set('help-desk.email.threading_enabled', true);
+        config()->set('help-desk.email.inbound.resend.api_key', null);
         config()->set('help-desk.notifications.notify_on.operator_new_ticket', true);
         config()->set('help-desk.notifications.notify_on.comment_added', true);
         Ticket::resolveNotificationUrlUsing(null);
