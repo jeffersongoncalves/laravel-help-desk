@@ -15,6 +15,14 @@ class SendTicketAssignedNotification implements ShouldQueue
         }
 
         $assignedTo = $event->assignedTo;
+        $assignedBy = $event->assignedBy;
+
+        // Whoever takes a ticket themselves already knows.
+        if ($assignedBy !== null
+            && $assignedBy->getMorphClass() === $assignedTo->getMorphClass()
+            && $assignedBy->getKey() === $assignedTo->getKey()) {
+            return;
+        }
 
         if (method_exists($assignedTo, 'notify')) {
             $assignedTo->notify(new TicketAssignedNotification($event->ticket));

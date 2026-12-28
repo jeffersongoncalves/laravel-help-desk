@@ -1111,7 +1111,7 @@ Notifications are sent automatically when events occur (configurable via `notifi
 | Ticket created | Requester; and the assigned operator, or every operator of the department |
 | Requester replies | Assigned operator, or every operator of the department (watchers get the comment notification instead) |
 | Operator replies | Requester and watchers |
-| Ticket assigned | The assigned operator |
+| Ticket assigned | The assigned operator, unless they assigned it to themselves |
 | Status changed | Requester (a close sends the closed notification instead) |
 | Ticket closed | Requester |
 
