@@ -3,7 +3,6 @@
 namespace JeffersonGoncalves\HelpDesk\Services;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use JeffersonGoncalves\HelpDesk\Contracts\CommentRepository;
 use JeffersonGoncalves\HelpDesk\Enums\CommentType;
 use JeffersonGoncalves\HelpDesk\Events\CommentAdded;
@@ -28,7 +27,7 @@ class CommentService implements CommentRepository
 
     public function addSystemComment(Ticket $ticket, string $body, array $options = []): TicketComment
     {
-        return DB::transaction(function () use ($ticket, $body, $options) {
+        return $ticket->getConnection()->transaction(function () use ($ticket, $body, $options) {
             $comment = $ticket->comments()->create([
                 'author_type' => null,
                 'author_id' => null,
@@ -45,7 +44,7 @@ class CommentService implements CommentRepository
 
     public function addComment(Ticket $ticket, Model $author, string $body, CommentType $type, array $options = []): TicketComment
     {
-        return DB::transaction(function () use ($ticket, $author, $body, $type, $options) {
+        return $ticket->getConnection()->transaction(function () use ($ticket, $author, $body, $type, $options) {
             $comment = $ticket->comments()->create([
                 'author_type' => $author->getMorphClass(),
                 'author_id' => $author->getKey(),
