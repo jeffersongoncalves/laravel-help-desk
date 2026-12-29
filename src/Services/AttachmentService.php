@@ -13,35 +13,33 @@ use JeffersonGoncalves\HelpDesk\Exceptions\TicketNotFoundException;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketAttachment;
 use JeffersonGoncalves\HelpDesk\Models\TicketComment;
+use JeffersonGoncalves\HelpDesk\Services\Concerns\RunsTicketTransactions;
 
 class AttachmentService implements AttachmentRepository
 {
+    use RunsTicketTransactions;
+
     public function store(Ticket $ticket, UploadedFile $file, Model $uploadedBy, ?TicketComment $comment = null): TicketAttachment
     {
         $disk = config('help-desk.ticket.attachment_disk', 'local');
         $path = config('help-desk.ticket.attachment_path', 'help-desk/attachments');
 
-        $filePath = $file->store(
-            $path.'/'.$ticket->uuid,
-            $disk
-        );
-
-        $attachment = TicketAttachment::create([
+        $attributes = [
             'ticket_id' => $ticket->id,
             'comment_id' => $comment?->id,
             'uploaded_by_type' => $uploadedBy->getMorphClass(),
             'uploaded_by_id' => $uploadedBy->getKey(),
             'file_name' => $file->getClientOriginalName(),
-            'file_path' => $filePath,
             'disk' => $disk,
             'mime_type' => $file->getMimeType(),
             'file_size' => $file->getSize(),
             'metadata' => ['uploader' => TicketAttachment::snapshotOf($uploadedBy)],
-        ]);
+        ];
 
-        event(new AttachmentAdded($ticket, $attachment));
+        // Last, so that nothing above can fail with the file already stored.
+        $attributes['file_path'] = $file->store($path.'/'.$ticket->uuid, $disk);
 
-        return $attachment;
+        return $this->record($ticket, $attributes);
     }
 
     public function storeFromPath(Ticket $ticket, string $filePath, string $fileName, string $mimeType, int $fileSize, Model $uploadedBy, ?TicketComment $comment = null): TicketAttachment
@@ -53,9 +51,7 @@ class AttachmentService implements AttachmentRepository
         // (tempnam() on Windows has ~65k names), overwriting an earlier file.
         $extension = pathinfo($filePath, PATHINFO_EXTENSION);
         $destination = $storagePath.'/'.$ticket->uuid.'/'.Str::random(40).($extension === '' ? '' : '.'.$extension);
-        Storage::disk($disk)->put($destination, file_get_contents($filePath));
-
-        $attachment = TicketAttachment::create([
+        $attributes = [
             'ticket_id' => $ticket->id,
             'comment_id' => $comment?->id,
             'uploaded_by_type' => $uploadedBy->getMorphClass(),
@@ -66,11 +62,28 @@ class AttachmentService implements AttachmentRepository
             'mime_type' => $mimeType,
             'file_size' => $fileSize,
             'metadata' => ['uploader' => TicketAttachment::snapshotOf($uploadedBy)],
-        ]);
+        ];
 
-        event(new AttachmentAdded($ticket, $attachment));
+        Storage::disk($disk)->put($destination, file_get_contents($filePath));
 
-        return $attachment;
+        return $this->record($ticket, $attributes);
+    }
+
+    /**
+     * Create the attachment of a stored file. When that fails, the file goes
+     * too: without the attachment nothing refers to it.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function record(Ticket $ticket, array $attributes): TicketAttachment
+    {
+        return $this->ticketTransaction($ticket, function () use ($ticket, $attributes) {
+            $attachment = TicketAttachment::on($ticket->getConnectionName())->create($attributes);
+
+            event(new AttachmentAdded($ticket, $attachment));
+
+            return $attachment;
+        }, fn () => rescue(fn () => Storage::disk($attributes['disk'])->delete($attributes['file_path'])));
     }
 
     public function contents(TicketAttachment $attachment, string $ticketUuid): string

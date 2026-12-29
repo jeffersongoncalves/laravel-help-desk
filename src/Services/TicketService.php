@@ -20,9 +20,12 @@ use JeffersonGoncalves\HelpDesk\Exceptions\InvalidStatusTransitionException;
 use JeffersonGoncalves\HelpDesk\Exceptions\TicketNotFoundException;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketWatcher;
+use JeffersonGoncalves\HelpDesk\Services\Concerns\RunsTicketTransactions;
 
 class TicketService implements TicketRepository
 {
+    use RunsTicketTransactions;
+
     public function create(array $data, Model $user): Ticket
     {
         return (new Ticket)->getConnection()->transaction(function () use ($data, $user) {
@@ -58,7 +61,7 @@ class TicketService implements TicketRepository
 
     public function update(Ticket $ticket, array $data, ?Model $performer = null): Ticket
     {
-        return $ticket->getConnection()->transaction(function () use ($ticket, $data, $performer) {
+        return $this->ticketTransaction($ticket, function () use ($ticket, $data, $performer) {
             if (isset($data['status'])) {
                 $newStatus = $data['status'] instanceof TicketStatus
                     ? $data['status']
