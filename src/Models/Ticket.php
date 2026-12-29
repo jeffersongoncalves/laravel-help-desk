@@ -18,6 +18,7 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use JeffersonGoncalves\HelpDesk\Concerns\ResolvesMorphedIdentity;
@@ -25,6 +26,7 @@ use JeffersonGoncalves\HelpDesk\Concerns\UsesHelpDeskConnection;
 use JeffersonGoncalves\HelpDesk\Database\Factories\TicketFactory;
 use JeffersonGoncalves\HelpDesk\Enums\TicketPriority;
 use JeffersonGoncalves\HelpDesk\Enums\TicketStatus;
+use Throwable;
 
 /**
  * @property int $id
@@ -86,6 +88,9 @@ class Ticket extends Model
     public const SORTABLE = ['created_at', 'last_replied_at', 'priority', 'status'];
 
     protected $table = 'help_desk_tickets';
+
+    /** @var list<array{string, string}> */
+    protected array $storedFiles = [];
 
     /** @var (Closure(Ticket, object, bool): string)|null */
     protected static ?Closure $notificationUrlResolver = null;
@@ -328,6 +333,88 @@ class Ticket extends Model
     public function slaPolicy(): BelongsTo
     {
         return $this->belongsTo(SlaPolicy::class, 'sla_policy_id');
+    }
+
+    /**
+     * Run the callback in a transaction on the connection of this ticket. When
+     * it fails, this instance does not keep changes the database does not have:
+     * saving them again would then find nothing to save.
+     *
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public function runInTransaction(Closure $callback): mixed
+    {
+        $state = get_object_vars($this);
+        $unsaved = $this->getDirty();
+        $finished = false;
+
+        try {
+            return $this->getConnection()->transaction(function () use ($callback, &$finished) {
+                $result = $callback();
+                $finished = true;
+
+                return $result;
+            });
+        } catch (Throwable $exception) {
+            $storedFiles = $this->storedFiles;
+
+            if ($finished) {
+                // The commit failed, or a listener that waited for it did:
+                // only the database knows which.
+                rescue(fn () => $this->refreshKeeping($unsaved, $state['original']), report: false);
+                $this->changes = $state['changes'];
+            } else {
+                foreach ($state as $property => $value) {
+                    $this->{$property} = $value;
+                }
+            }
+
+            foreach ($storedFiles as [$disk, $path]) {
+                // A failure here must not replace the exception that led to it.
+                rescue(fn () => $this->deleteOrphanedFile($disk, $path));
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Remember a file stored for an attachment of this ticket, so that
+     * runInTransaction() can delete it when the attachment is rolled back.
+     */
+    public function trackStoredFile(string $disk, string $path): void
+    {
+        $this->storedFiles[] = [$disk, $path];
+    }
+
+    protected function deleteOrphanedFile(string $disk, string $path): void
+    {
+        // Not from a read replica: one that lags does not have the row yet.
+        $attachments = TicketAttachment::on($this->getConnectionName())->useWritePdo();
+
+        if ($attachments->where('disk', $disk)->where('file_path', $path)->doesntExist()) {
+            Storage::disk($disk)->delete($path);
+        }
+    }
+
+    /**
+     * Refresh, and keep the unsaved values the database still has not got.
+     *
+     * @param  array<string, mixed>  $unsaved
+     * @param  array<string, mixed>  $original
+     */
+    protected function refreshKeeping(array $unsaved, array $original): void
+    {
+        $this->refresh();
+
+        foreach ($unsaved as $key => $value) {
+            $stored = $this->attributes[$key] ?? null;
+            $this->attributes[$key] = $original[$key] ?? null;
+            $this->attributes[$key] = $this->originalIsEquivalent($key) ? $value : $stored;
+        }
     }
 
     /** @return HasMany<TicketComment, $this> */

@@ -13,19 +13,15 @@ use JeffersonGoncalves\HelpDesk\Exceptions\TicketNotFoundException;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketAttachment;
 use JeffersonGoncalves\HelpDesk\Models\TicketComment;
-use JeffersonGoncalves\HelpDesk\Services\Concerns\RunsTicketTransactions;
 
 class AttachmentService implements AttachmentRepository
 {
-    use RunsTicketTransactions;
-
     public function store(Ticket $ticket, UploadedFile $file, Model $uploadedBy, ?TicketComment $comment = null): TicketAttachment
     {
         $disk = config('help-desk.ticket.attachment_disk', 'local');
         $path = config('help-desk.ticket.attachment_path', 'help-desk/attachments');
 
         $attributes = [
-            'ticket_id' => $ticket->id,
             'comment_id' => $comment?->id,
             'uploaded_by_type' => $uploadedBy->getMorphClass(),
             'uploaded_by_id' => $uploadedBy->getKey(),
@@ -52,7 +48,6 @@ class AttachmentService implements AttachmentRepository
         $extension = pathinfo($filePath, PATHINFO_EXTENSION);
         $destination = $storagePath.'/'.$ticket->uuid.'/'.Str::random(40).($extension === '' ? '' : '.'.$extension);
         $attributes = [
-            'ticket_id' => $ticket->id,
             'comment_id' => $comment?->id,
             'uploaded_by_type' => $uploadedBy->getMorphClass(),
             'uploaded_by_id' => $uploadedBy->getKey(),
@@ -70,20 +65,19 @@ class AttachmentService implements AttachmentRepository
     }
 
     /**
-     * Create the attachment of a stored file. When that fails, the file goes
-     * too: without the attachment nothing refers to it.
-     *
      * @param  array<string, mixed>  $attributes
      */
     protected function record(Ticket $ticket, array $attributes): TicketAttachment
     {
-        return $this->ticketTransaction($ticket, function () use ($ticket, $attributes) {
-            $attachment = TicketAttachment::on($ticket->getConnectionName())->create($attributes);
+        $ticket->trackStoredFile($attributes['disk'], $attributes['file_path']);
+
+        return $ticket->runInTransaction(function () use ($ticket, $attributes) {
+            $attachment = $ticket->attachments()->create($attributes);
 
             event(new AttachmentAdded($ticket, $attachment));
 
             return $attachment;
-        }, fn () => rescue(fn () => Storage::disk($attributes['disk'])->delete($attributes['file_path'])));
+        });
     }
 
     public function contents(TicketAttachment $attachment, string $ticketUuid): string

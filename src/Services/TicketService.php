@@ -20,21 +20,19 @@ use JeffersonGoncalves\HelpDesk\Exceptions\InvalidStatusTransitionException;
 use JeffersonGoncalves\HelpDesk\Exceptions\TicketNotFoundException;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketWatcher;
-use JeffersonGoncalves\HelpDesk\Services\Concerns\RunsTicketTransactions;
 
 class TicketService implements TicketRepository
 {
-    use RunsTicketTransactions;
-
     public function create(array $data, Model $user): Ticket
     {
-        return (new Ticket)->getConnection()->transaction(function () use ($data, $user) {
+        $ticket = new Ticket;
+
+        return $ticket->runInTransaction(function () use ($ticket, $data, $user) {
             // Not a column: the package has no companies table, so the label
             // travels in metadata the way the requester's name does.
             $companyName = $data['company_name'] ?? null;
             unset($data['company_name']);
 
-            $ticket = new Ticket;
             $ticket->fill($data);
             $ticket->user_type = $user->getMorphClass();
             $ticket->user_id = $user->getKey();
@@ -61,7 +59,7 @@ class TicketService implements TicketRepository
 
     public function update(Ticket $ticket, array $data, ?Model $performer = null): Ticket
     {
-        return $this->ticketTransaction($ticket, function () use ($ticket, $data, $performer) {
+        return $ticket->runInTransaction(function () use ($ticket, $data, $performer) {
             if (isset($data['status'])) {
                 $newStatus = $data['status'] instanceof TicketStatus
                     ? $data['status']
