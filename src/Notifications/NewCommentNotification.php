@@ -27,8 +27,10 @@ class NewCommentNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $author = $this->comment->author;
-        $authorName = method_exists($author, 'getName') ? $author->getName() : ($author->name ?? 'System');
+        $author = $this->comment->resolvedAuthor();
+        $authorName = $author !== null && method_exists($author, 'getName')
+            ? $author->getName()
+            : ($this->comment->author_name ?? 'System');
 
         $message = (new MailMessage)
             ->subject(__('help-desk::notifications.comment_added.subject', [
