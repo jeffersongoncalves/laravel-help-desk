@@ -39,6 +39,7 @@ class ImapDriver implements EmailDriver
                     'message_id' => $message->getMessageId()?->toString() ?? '<'.uniqid().'@imap>',
                     'in_reply_to' => $message->getInReplyTo()?->toString(),
                     'references' => $message->getReferences()?->toString(),
+                    'auto_submitted' => $message->getHeader()?->get('auto_submitted')?->toString(),
                     'from' => $message->getFrom()[0]->mail ?? '',
                     'from_name' => $message->getFrom()[0]->personal ?? null,
                     'to_addresses' => collect($message->getTo())->pluck('mail')->toArray(),

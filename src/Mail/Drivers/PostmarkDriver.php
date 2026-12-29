@@ -35,6 +35,7 @@ class PostmarkDriver implements EmailDriver
             'message_id' => $payload['MessageID'] ?? null,
             'in_reply_to' => $this->extractHeader($payload, 'In-Reply-To'),
             'references' => $this->extractHeader($payload, 'References'),
+            'auto_submitted' => $this->extractHeader($payload, 'Auto-Submitted'),
             'from' => $this->extractFromAddress($payload),
             'from_name' => $payload['FromName'] ?? $this->extractFromName($payload),
             'to_addresses' => $this->extractRecipients($payload, 'ToFull', 'To'),

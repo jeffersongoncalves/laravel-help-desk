@@ -5,6 +5,7 @@ return [
         'processed' => 'Inbound email processed successfully.',
         'failed' => 'Failed to process inbound email.',
         'ignored' => 'Inbound email ignored.',
+        'auto_reply' => 'Automatic reply, not added to a ticket.',
         'duplicate' => 'Duplicate email detected, skipping.',
         'no_sender' => 'Could not determine sender email address.',
         'no_user' => 'No user found for email address :email.',

@@ -29,6 +29,7 @@ class MailgunDriver implements EmailDriver
             'message_id' => $payload['Message-Id'] ?? $payload['message-id'] ?? null,
             'in_reply_to' => $payload['In-Reply-To'] ?? null,
             'references' => $payload['References'] ?? null,
+            'auto_submitted' => $payload['Auto-Submitted'] ?? $this->extractHeader($payload, 'Auto-Submitted'),
             'from' => $payload['from'] ?? $payload['sender'] ?? null,
             'to_addresses' => isset($payload['recipient']) ? [$payload['recipient']] : [],
             'cc_addresses' => [],
@@ -37,5 +38,26 @@ class MailgunDriver implements EmailDriver
             'html_body' => $payload['body-html'] ?? null,
             'raw_payload' => $payload,
         ];
+    }
+
+    /**
+     * Mailgun posts every header as a list of name and value pairs: a JSON
+     * string in a form post, an array in a JSON post.
+     */
+    protected function extractHeader(array $payload, string $name): ?string
+    {
+        $headers = $payload['message-headers'] ?? [];
+
+        if (is_string($headers)) {
+            $headers = json_decode($headers, true);
+        }
+
+        foreach (is_array($headers) ? $headers : [] as $header) {
+            if (is_string($header[0] ?? null) && is_string($header[1] ?? null) && strcasecmp($header[0], $name) === 0) {
+                return $header[1];
+            }
+        }
+
+        return null;
     }
 }

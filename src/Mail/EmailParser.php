@@ -10,6 +10,7 @@ class EmailParser
             'message_id' => $this->extractMessageId($rawData),
             'in_reply_to' => $rawData['in_reply_to'] ?? $rawData['In-Reply-To'] ?? null,
             'references' => $rawData['references'] ?? $rawData['References'] ?? null,
+            'auto_submitted' => $rawData['auto_submitted'] ?? $rawData['Auto-Submitted'] ?? null,
             'from_address' => $this->extractFromAddress($rawData),
             'from_name' => $this->extractFromName($rawData),
             'to_addresses' => $this->extractAddresses($rawData, 'to'),

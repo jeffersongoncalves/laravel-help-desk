@@ -5,6 +5,7 @@ return [
         'processed' => 'E-mail recebido processado com sucesso.',
         'failed' => 'Falha ao processar e-mail recebido.',
         'ignored' => 'E-mail recebido ignorado.',
+        'auto_reply' => 'Resposta automática, não adicionada a um chamado.',
         'duplicate' => 'E-mail duplicado detectado, ignorando.',
         'no_sender' => 'Não foi possível determinar o endereço de e-mail do remetente.',
         'no_user' => 'Nenhum usuário encontrado para o endereço de e-mail :email.',
