@@ -2,6 +2,7 @@
 
 namespace JeffersonGoncalves\HelpDesk\Listeners;
 
+use Closure;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Model;
 use JeffersonGoncalves\HelpDesk\Events\InboundEmailProcessed;
@@ -76,11 +77,13 @@ class ProcessInboundEmail implements ShouldQueue
                 return;
             }
 
-            $comment = $this->commentService->addReply($ticket, $user, $body, [
-                'email_message_id' => $inboundEmail->message_id,
-            ]);
+            $this->storeWithLink($inboundEmail, function () use ($inboundEmail, $ticket, $user, $body) {
+                $comment = $this->commentService->addReply($ticket, $user, $body, [
+                    'email_message_id' => $inboundEmail->message_id,
+                ]);
 
-            $inboundEmail->markProcessed($ticket->id, $comment->id);
+                $inboundEmail->markProcessed($ticket->id, $comment->id);
+            });
         } else {
             // Create new ticket
             $subject = $inboundEmail->subject ?: 'No Subject';
@@ -90,18 +93,38 @@ class ProcessInboundEmail implements ShouldQueue
                 $body = e($subject);
             }
 
-            $ticket = $this->ticketService->create([
-                'title' => $subject,
-                'description' => $body,
-                'source' => 'email',
-                'email_message_id' => $inboundEmail->message_id,
-                'department_id' => $this->resolveDepartment($inboundEmail),
-            ], $user);
+            $this->storeWithLink($inboundEmail, function () use ($inboundEmail, $user, $subject, $body) {
+                $ticket = $this->ticketService->create([
+                    'title' => $subject,
+                    'description' => $body,
+                    'source' => 'email',
+                    'email_message_id' => $inboundEmail->message_id,
+                    'department_id' => $this->resolveDepartment($inboundEmail),
+                ], $user);
 
-            $inboundEmail->markProcessed($ticket->id);
+                $inboundEmail->markProcessed($ticket->id);
+            });
         }
 
         event(new InboundEmailProcessed($inboundEmail));
+    }
+
+    /**
+     * Stores the ticket or comment and the link to it in one transaction, so the
+     * notifications wait for both. An exception after the commit, such as an
+     * email that cannot be sent, leaves the inbound email processed.
+     */
+    protected function storeWithLink(InboundEmail $inboundEmail, Closure $store): void
+    {
+        try {
+            $inboundEmail->getConnection()->transaction($store);
+        } catch (\Throwable $e) {
+            if (! $inboundEmail->refresh()->isProcessed()) {
+                throw $e;
+            }
+
+            report($e);
+        }
     }
 
     /**
