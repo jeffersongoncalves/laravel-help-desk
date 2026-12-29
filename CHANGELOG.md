@@ -10,6 +10,13 @@ Entries are appended automatically on release. For versions up to and including
 released before this file existed, see the
 [releases page](https://github.com/jeffersongoncalves/laravel-help-desk/releases).
 
+## v1.16.2 - 2026-12-28
+
+### Fixed
+
+- The Resend driver now reads received emails and their attachments from the receiving API (`/emails/receiving/{id}`). It used to ask the endpoint for sent emails, so the inbound webhook failed. The `In-Reply-To` and `References` headers are also read from the object Resend returns, so replies are matched to their ticket. Thanks @rcoenen. #103
+- The new comment notification is now sent when the comment's author was deleted, belongs to another application or is missing. Building the email used to throw. The name falls back to the one stored with the comment, then to `System`. Thanks @rcoenen. #104
+
 ## v1.16.1 - 2026-12-11
 
 ### Fixed
