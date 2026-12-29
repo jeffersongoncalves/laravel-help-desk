@@ -10,6 +10,14 @@ Entries are appended automatically on release. For versions up to and including
 released before this file existed, see the
 [releases page](https://github.com/jeffersongoncalves/laravel-help-desk/releases).
 
+## v1.16.4 - 2026-12-29
+
+### Fixed
+
+- Automatic replies no longer open tickets or add comments. An inbound email with `Auto-Submitted: auto-replied` (out-of-office and similar), or an `auto-generated` one that answers a help desk notification, is stored with the `ignored` status instead of being processed. This stops mail loops between the help desk and autoresponders. #110
+
+The check relies on the `Auto-Submitted` header (RFC 3834), so autoresponders that do not send it are still processed. With the Resend driver, the header is only available when an API key is configured. See "Automatic Replies" in the README.
+
 ## v1.16.3 - 2026-12-29
 
 ### Fixed
