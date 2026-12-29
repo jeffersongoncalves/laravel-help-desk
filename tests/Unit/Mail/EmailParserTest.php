@@ -65,6 +65,9 @@ it('removes the attribution line of a quoted reply', function (string $attributi
     'Portuguese' => 'Em seg., 1 de jan. de 2024 às 10:00, Suporte <support@example.com> escreveu:',
     'French' => "Le lun. 1 janv. 2024 à 10:00, Support <support@example.com> a écrit\u{00A0}:",
     'German, wrapped' => "Am Mo., 1. Jan. 2024 um 10:00 Uhr schrieb Example Company Support <\r\nsupport@example.com>:",
+    'Dutch' => 'Op ma 1 jan 2024 om 10:00 schreef Support <support@example.com>:',
+    'Danish' => 'Den man. 1. jan. 2024 kl. 10.00 skrev Support <support@example.com>:',
+    'lowercase am' => 'El lun, 1 ene 2024 a las 10:00 a.m., Soporte <support@example.com> escribió:',
 ]);
 
 it('removes an earlier message that is not marked as a quote', function (string $quote) {
@@ -72,6 +75,8 @@ it('removes an earlier message that is not marked as a quote', function (string 
 })->with([
     'attribution' => "On Monday, January 1, 2024 at 10:00:00 AM GMT+1, Support <support@example.com> wrote:\n\nDid you try again?",
     'separator' => "-----Original Message-----\nFrom: Support <support@example.com>\nSent: Monday, January 1, 2024 10:00 AM\n\nDid you try again?",
+    'attribution, with a marked quote at the end' => "On Monday, January 1, 2024 at 10:00:00 AM GMT+1, Support <support@example.com> wrote:\n\nDid you try again?\n\n> It fails.",
+    'attribution, with a marked quote in the middle' => "On Monday, January 1, 2024 at 10:00:00 AM GMT+1, Support <support@example.com> wrote:\n\nDid you try again?\n\n> It fails.\n\nSupport team",
 ]);
 
 it('keeps everything the sender wrote', function (string $body) {
@@ -90,7 +95,14 @@ it('keeps a line of the sender directly above an attribution', function (string 
     'English' => ['On 12 March 2024 at 10:00 I ordered it.', 'Support <support@example.com> wrote:'],
     'German' => ['Bestellt am 12.03.2024 um 10:00', 'Support <support@example.com> schrieb:'],
     'without a name' => ['Ordered 12.03.2024 at 10:00', '<support@example.com> wrote:'],
+    'a long line' => ['I ordered this product on 12 March 2024 at 10:00 and it has never arrived.', 'Support <support@example.com> wrote:'],
+    'a long line with invalid UTF-8' => ["I ordered this caf\xE9 table on 12 March 2024 at 10:00 and it has never arrived.", 'Support <support@example.com> wrote:'],
 ]);
+
+it('keeps a line with a date, a time and an address above a quote', function () {
+    expect($this->parser->cleanTextBody("Delivery failed on 2024-05-01 at 10:22 for <jane@example.com>:\n> 550 User unknown"))
+        ->toBe('Delivery failed on 2024-05-01 at 10:22 for <jane@example.com>:');
+});
 
 it('generates message id when missing', function () {
     $result = $this->parser->parse([

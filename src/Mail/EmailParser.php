@@ -108,11 +108,13 @@ class EmailParser
     public function cleanTextBody(string $body): string
     {
         $lines = explode("\n", $body);
-        $hasMarkedQuote = (bool) preg_grep('/^\s*>/', $lines);
 
         foreach ($lines as $i => $line) {
-            // Some clients do not mark the earlier message with ">"
-            $unmarkedQuote = ! $hasMarkedQuote && $this->isEnglishAttribution($line) && $this->isAttribution($line);
+            // Some clients do not mark the earlier message with ">", although
+            // it can contain a marked quote of its own further down
+            $unmarkedQuote = $this->isEnglishAttribution($line)
+                && $this->isAttribution($line)
+                && ! preg_match('/^\s*>/', implode("\n", array_slice($lines, $i + 1)));
 
             if ($unmarkedQuote || preg_match('/^---+\s*Original Message/i', trim($line))) {
                 $lines = array_slice($lines, 0, $i);
@@ -137,7 +139,8 @@ class EmailParser
             $parts = array_map('trim', array_slice($lines, $end - $length, $length));
             $attribution = implode(' ', $parts);
 
-            if (($length === 1 && $this->isEnglishAttribution($attribution)) || ($this->isAttribution($attribution) && $this->isWrapped($parts))) {
+            if (($length === 1 && $this->isEnglishAttribution($attribution))
+                || ($this->isAttribution($attribution) && $this->hasOnlyNameBeforeAddress($attribution) && $this->isWrapped($parts))) {
                 $end -= $length;
 
                 break;
@@ -161,6 +164,18 @@ class EmailParser
             && preg_match('/\b\d{4}\b/', $line)
             && preg_match('/\d[:.]\d{2}/', $line)
             && preg_match('/<\s*[^\s<>@]+@[^\s<>@]+>/', $line);
+    }
+
+    /**
+     * Whether only a name stands between the time and the address. A lowercase
+     * word there, as in "at 10:00 and it never arrived. Support <...>", means
+     * the sender wrote it. German, Dutch and Scandinavian clients put their
+     * "wrote" in that place. A name in lowercase is not recognised: a leftover
+     * attribution line does less harm than a lost sentence.
+     */
+    protected function hasOnlyNameBeforeAddress(string $line): bool
+    {
+        return (bool) preg_match('/\d[:.]\d{2},?(\s+(schrieb|schreef|skrev|[ap]\.?m\.?,?|(?!\p{Ll})[^\s<]+))*\s*<\s*[^\s<>@]+@/u', $line);
     }
 
     /**
