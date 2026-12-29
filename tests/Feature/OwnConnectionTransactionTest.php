@@ -4,19 +4,25 @@ use Illuminate\Support\Facades\Event;
 use JeffersonGoncalves\HelpDesk\Events\CommentAdded;
 use JeffersonGoncalves\HelpDesk\Events\TicketCreated;
 use JeffersonGoncalves\HelpDesk\Events\TicketUpdated;
+use JeffersonGoncalves\HelpDesk\HelpDeskServiceProvider;
 use JeffersonGoncalves\HelpDesk\Models\Department;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketComment;
 use JeffersonGoncalves\HelpDesk\Services\CommentService;
 use JeffersonGoncalves\HelpDesk\Services\TicketService;
 use JeffersonGoncalves\HelpDesk\Tests\TestUser;
+use JeffersonGoncalves\PestPluginDatabaseMigrations\PackageMigrations;
 
 beforeEach(function () {
     // A database of its own, whatever driver the suite runs on, so that a
     // transaction on the default connection cannot cover it.
     config()->set('database.connections.help_desk_separate', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
     config()->set('help-desk.connection', 'help_desk_separate');
-    $this->artisan('migrate', ['--database' => 'help_desk_separate'])->run();
+    $this->artisan('migrate', [
+        '--database' => 'help_desk_separate',
+        '--path' => PackageMigrations::stage($this->app, HelpDeskServiceProvider::class),
+        '--realpath' => true,
+    ])->run();
 
     $this->user = TestUser::create(['name' => 'Jane', 'email' => 'jane@example.com']);
     $department = Department::create(['name' => 'Support', 'slug' => 'support', 'is_active' => true]);
