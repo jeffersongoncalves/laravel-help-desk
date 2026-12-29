@@ -10,6 +10,22 @@ Entries are appended automatically on release. For versions up to and including
 released before this file existed, see the
 [releases page](https://github.com/jeffersongoncalves/laravel-help-desk/releases).
 
+## v1.16.3 - 2026-12-29
+
+### Fixed
+
+- Tickets, comments and attachments are now written in a transaction on the help desk connection. With `help-desk.connection` set, the transaction used to run on the default connection, so nothing was rolled back when a listener or an attachment failed. After a rollback, stored files without an attachment are deleted and the ticket instance gets its previous values back. Thanks @rcoenen. #106
+- Queued notifications now wait for the database transaction to commit. A rolled back change no longer sends emails, and a fast worker no longer looks for a ticket that is not stored yet. An inbound email stays processed and linked to its ticket when a notification fails. Thanks @rcoenen. #105
+- Operators who assign a ticket to themselves no longer get an email about it. Thanks @rcoenen. #107
+- Notification emails now carry the `Auto-Submitted` and `X-Auto-Response-Suppress` headers, so an out-of-office should not answer them. Thanks @rcoenen. #108
+
+### Behaviour changes
+
+- An `AttachmentAdded` listener that throws now undoes the attachment, both the row and the file.
+- `AttachmentService` throws a `RuntimeException` when the disk refuses a file. It used to create an attachment without a file.
+- With a separate help desk connection, what a listener writes on the default connection is no longer rolled back together with the ticket.
+- With the `sync` queue, a notification that fails no longer rolls back the ticket or comment. The exception is still thrown, but after the commit, and it keeps the notifications behind it from being sent.
+
 ## v1.16.2 - 2026-12-28
 
 ### Fixed
