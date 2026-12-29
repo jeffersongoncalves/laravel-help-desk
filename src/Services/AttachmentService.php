@@ -2,6 +2,7 @@
 
 namespace JeffersonGoncalves\HelpDesk\Services;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -13,6 +14,8 @@ use JeffersonGoncalves\HelpDesk\Exceptions\TicketNotFoundException;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketAttachment;
 use JeffersonGoncalves\HelpDesk\Models\TicketComment;
+use JeffersonGoncalves\HelpDesk\Support\StoredFiles;
+use RuntimeException;
 
 class AttachmentService implements AttachmentRepository
 {
@@ -21,27 +24,18 @@ class AttachmentService implements AttachmentRepository
         $disk = config('help-desk.ticket.attachment_disk', 'local');
         $path = config('help-desk.ticket.attachment_path', 'help-desk/attachments');
 
-        $filePath = $file->store(
-            $path.'/'.$ticket->uuid,
-            $disk
-        );
-
-        $attachment = TicketAttachment::create([
-            'ticket_id' => $ticket->id,
+        $attributes = [
             'comment_id' => $comment?->id,
             'uploaded_by_type' => $uploadedBy->getMorphClass(),
             'uploaded_by_id' => $uploadedBy->getKey(),
             'file_name' => $file->getClientOriginalName(),
-            'file_path' => $filePath,
             'disk' => $disk,
             'mime_type' => $file->getMimeType(),
             'file_size' => $file->getSize(),
             'metadata' => ['uploader' => TicketAttachment::snapshotOf($uploadedBy)],
-        ]);
+        ];
 
-        event(new AttachmentAdded($ticket, $attachment));
-
-        return $attachment;
+        return $this->record($ticket, $attributes, fn () => $file->store($path.'/'.$ticket->uuid, $disk));
     }
 
     public function storeFromPath(Ticket $ticket, string $filePath, string $fileName, string $mimeType, int $fileSize, Model $uploadedBy, ?TicketComment $comment = null): TicketAttachment
@@ -53,24 +47,46 @@ class AttachmentService implements AttachmentRepository
         // (tempnam() on Windows has ~65k names), overwriting an earlier file.
         $extension = pathinfo($filePath, PATHINFO_EXTENSION);
         $destination = $storagePath.'/'.$ticket->uuid.'/'.Str::random(40).($extension === '' ? '' : '.'.$extension);
-        Storage::disk($disk)->put($destination, file_get_contents($filePath));
-
-        $attachment = TicketAttachment::create([
-            'ticket_id' => $ticket->id,
+        $attributes = [
             'comment_id' => $comment?->id,
             'uploaded_by_type' => $uploadedBy->getMorphClass(),
             'uploaded_by_id' => $uploadedBy->getKey(),
             'file_name' => $fileName,
-            'file_path' => $destination,
             'disk' => $disk,
             'mime_type' => $mimeType,
             'file_size' => $fileSize,
             'metadata' => ['uploader' => TicketAttachment::snapshotOf($uploadedBy)],
-        ]);
+        ];
 
-        event(new AttachmentAdded($ticket, $attachment));
+        return $this->record($ticket, $attributes, function () use ($disk, $destination, $filePath) {
+            return Storage::disk($disk)->put($destination, file_get_contents($filePath)) ? $destination : false;
+        });
+    }
 
-        return $attachment;
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @param  Closure(): (string|false)  $store  Stores the file and returns its path.
+     */
+    protected function record(Ticket $ticket, array $attributes, Closure $store): TicketAttachment
+    {
+        // The file is stored inside the transaction, so that one that cannot
+        // begin leaves nothing behind.
+        return $ticket->runInTransaction(function () use ($ticket, $attributes, $store) {
+            $path = $store();
+
+            if ($path === false) {
+                throw new RuntimeException("Could not store the attachment [{$attributes['file_name']}] on disk [{$attributes['disk']}].");
+            }
+
+            StoredFiles::add($attributes['disk'], $path);
+            $attributes['file_path'] = $path;
+
+            $attachment = $ticket->attachments()->create($attributes);
+
+            event(new AttachmentAdded($ticket, $attachment));
+
+            return $attachment;
+        });
     }
 
     public function contents(TicketAttachment $attachment, string $ticketUuid): string

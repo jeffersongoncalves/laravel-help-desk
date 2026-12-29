@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -25,6 +26,8 @@ use JeffersonGoncalves\HelpDesk\Concerns\UsesHelpDeskConnection;
 use JeffersonGoncalves\HelpDesk\Database\Factories\TicketFactory;
 use JeffersonGoncalves\HelpDesk\Enums\TicketPriority;
 use JeffersonGoncalves\HelpDesk\Enums\TicketStatus;
+use JeffersonGoncalves\HelpDesk\Support\StoredFiles;
+use Throwable;
 
 /**
  * @property int $id
@@ -328,6 +331,97 @@ class Ticket extends Model
     public function slaPolicy(): BelongsTo
     {
         return $this->belongsTo(SlaPolicy::class, 'sla_policy_id');
+    }
+
+    /**
+     * Run the callback in a transaction on the connection of this ticket. When
+     * it fails, this instance does not keep changes the database does not have:
+     * saving them again would then find nothing to save.
+     *
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public function runInTransaction(Closure $callback): mixed
+    {
+        $state = get_object_vars($this);
+        $unsaved = $this->getDirty();
+        $finished = false;
+        $storedFiles = StoredFiles::open($this->getConnection());
+
+        try {
+            $result = $this->getConnection()->transaction(function () use ($callback, &$finished) {
+                $result = $callback();
+                $finished = true;
+
+                return $result;
+            });
+        } catch (Throwable $exception) {
+            if ($finished) {
+                // The commit failed, or a listener that waited for it did:
+                // only the database knows which.
+                $this->restoreFromDatabase($state, $unsaved);
+            } else {
+                $this->restoreState($state);
+            }
+
+            $storedFiles->deleteOrphans();
+
+            throw $exception;
+        }
+
+        $storedFiles->keep();
+
+        return $result;
+    }
+
+    /** @param  array<string, mixed>  $state */
+    protected function restoreState(array $state): void
+    {
+        foreach ($state as $property => $value) {
+            $this->{$property} = $value;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     * @param  array<string, mixed>  $unsaved
+     */
+    protected function restoreFromDatabase(array $state, array $unsaved): void
+    {
+        try {
+            $this->refreshKeeping($unsaved, $state['original']);
+        } catch (ModelNotFoundException) {
+            // A new ticket that was not committed.
+            $this->restoreState($state);
+        } catch (Throwable) {
+            // The database cannot tell. The caller gets the first exception.
+        }
+
+        $this->changes = $state['changes'];
+    }
+
+    /**
+     * Refresh, and keep the unsaved values the database still has not got.
+     *
+     * @param  array<string, mixed>  $unsaved
+     * @param  array<string, mixed>  $original
+     */
+    protected function refreshKeeping(array $unsaved, array $original): void
+    {
+        // Not refresh(): when a relation cannot be loaded again, that leaves
+        // the new values as the original ones.
+        $stored = $this->newQueryWithoutScopes()->useWritePdo()->findOrFail($this->getKey());
+        $this->setRawAttributes($stored->getAttributes(), true);
+
+        foreach ($unsaved as $key => $value) {
+            $current = $this->attributes[$key] ?? null;
+            $this->attributes[$key] = $original[$key] ?? null;
+            $this->attributes[$key] = $this->originalIsEquivalent($key) ? $value : $current;
+        }
+
+        $this->load(array_keys($this->relations));
     }
 
     /** @return HasMany<TicketComment, $this> */

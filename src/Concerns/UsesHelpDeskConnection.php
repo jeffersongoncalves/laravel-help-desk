@@ -18,4 +18,19 @@ trait UsesHelpDeskConnection
         // specific connection for a single query or a single model instance.
         return $this->connection ?? config('help-desk.connection');
     }
+
+    /**
+     * That explicit connection goes along to the related help desk models:
+     * they always have a name of their own, so Laravel would not pass it on.
+     */
+    protected function newRelatedInstance($class)
+    {
+        $instance = parent::newRelatedInstance($class);
+
+        if ($this->connection !== null && in_array(UsesHelpDeskConnection::class, class_uses_recursive($instance), true)) {
+            $instance->setConnection($this->connection);
+        }
+
+        return $instance;
+    }
 }

@@ -2,7 +2,7 @@
 
 namespace JeffersonGoncalves\HelpDesk\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Database\Eloquent\Model;
 use JeffersonGoncalves\HelpDesk\Events\CommentAdded;
 use JeffersonGoncalves\HelpDesk\Events\TicketCreated;
@@ -15,7 +15,7 @@ use JeffersonGoncalves\HelpDesk\Notifications\OperatorTicketActivityNotification
  * opens it, or replies to it. The assigned operator if there is one, otherwise
  * every operator of the ticket's department who has not opted out.
  */
-class NotifyOperatorsOfTicketActivity implements ShouldQueue
+class NotifyOperatorsOfTicketActivity implements ShouldQueueAfterCommit
 {
     public function handle(TicketCreated|CommentAdded $event): void
     {

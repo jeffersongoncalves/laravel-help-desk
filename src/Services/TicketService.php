@@ -4,7 +4,6 @@ namespace JeffersonGoncalves\HelpDesk\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use JeffersonGoncalves\HelpDesk\Contracts\TicketRepository;
 use JeffersonGoncalves\HelpDesk\Enums\TicketPriority;
@@ -26,13 +25,14 @@ class TicketService implements TicketRepository
 {
     public function create(array $data, Model $user): Ticket
     {
-        return DB::transaction(function () use ($data, $user) {
+        $ticket = new Ticket;
+
+        return $ticket->runInTransaction(function () use ($ticket, $data, $user) {
             // Not a column: the package has no companies table, so the label
             // travels in metadata the way the requester's name does.
             $companyName = $data['company_name'] ?? null;
             unset($data['company_name']);
 
-            $ticket = new Ticket;
             $ticket->fill($data);
             $ticket->user_type = $user->getMorphClass();
             $ticket->user_id = $user->getKey();
@@ -59,7 +59,7 @@ class TicketService implements TicketRepository
 
     public function update(Ticket $ticket, array $data, ?Model $performer = null): Ticket
     {
-        return DB::transaction(function () use ($ticket, $data, $performer) {
+        return $ticket->runInTransaction(function () use ($ticket, $data, $performer) {
             if (isset($data['status'])) {
                 $newStatus = $data['status'] instanceof TicketStatus
                     ? $data['status']
