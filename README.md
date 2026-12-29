@@ -1253,6 +1253,8 @@ When an inbound email is received, the package resolves it to an existing ticket
 2. `References` header
 3. Subject line reference number (e.g., `HD-00001`)
 
+The headers match an earlier inbound email, or a notification of the ticket when `help-desk.email.threading_enabled` is on.
+
 If no match is found, a new ticket is created.
 
 ### Automatic Replies
