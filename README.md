@@ -1104,7 +1104,7 @@ If you want to handle events yourself:
 
 ### Outbound Notifications
 
-Notifications are sent automatically when events occur (configurable via `notifications.notify_on`). They wait for the surrounding database transaction to commit, so a rolled back change sends nothing. With transactions open on more than one connection, Laravel waits for the one that was opened last. Email threading is supported via `Message-ID`, `In-Reply-To`, and `References` headers. The emails carry `Auto-Submitted` and `X-Auto-Response-Suppress` headers, so an out-of-office should not answer them.
+Notifications are sent automatically when events occur (configurable via `notifications.notify_on`). They wait for the surrounding database transaction to commit, so a rolled back change sends nothing. With transactions open on more than one connection, Laravel waits for the one that was opened last. With the `sync` queue, a notification that throws after the commit keeps the ones behind it from being sent. Email threading is supported via `Message-ID`, `In-Reply-To`, and `References` headers. The emails carry `Auto-Submitted` and `X-Auto-Response-Suppress` headers, so an out-of-office should not answer them.
 
 | Event | Recipients |
 |-------|------------|
