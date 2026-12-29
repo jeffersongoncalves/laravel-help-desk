@@ -10,6 +10,15 @@ Entries are appended automatically on release. For versions up to and including
 released before this file existed, see the
 [releases page](https://github.com/jeffersongoncalves/laravel-help-desk/releases).
 
+## v1.16.6 - 2026-12-29
+
+### Fixed
+
+- An answer to the "New Ticket Created" email is now added to its ticket as a comment, instead of opening a second ticket. Answers to the other notifications are also matched when their subject was changed. Thanks @rcoenen. #113
+- An answer of the requester that is marked `Auto-Submitted: auto-generated` is no longer ignored. Other help desks, such as Zendesk, mark what a person typed like this. Thanks @rcoenen. #114
+
+An out-of-office of the requester that is marked `auto-generated`, as Exchange does, becomes a comment again and notifies the operators. Emails marked `auto-replied` are still ignored. Matching by notification needs `help-desk.email.threading_enabled`, and a mail provider that keeps the `Message-ID`.
+
 ## v1.16.5 - 2026-12-29
 
 ### Fixed
