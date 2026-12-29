@@ -1,18 +1,22 @@
 <?php
 
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use JeffersonGoncalves\HelpDesk\Events\CommentAdded;
 use JeffersonGoncalves\HelpDesk\Events\InboundEmailProcessed;
 use JeffersonGoncalves\HelpDesk\Events\InboundEmailReceived;
 use JeffersonGoncalves\HelpDesk\Events\TicketCreated;
+use JeffersonGoncalves\HelpDesk\HelpDeskServiceProvider;
 use JeffersonGoncalves\HelpDesk\Listeners\ProcessInboundEmail;
 use JeffersonGoncalves\HelpDesk\Models\Department;
 use JeffersonGoncalves\HelpDesk\Models\InboundEmail;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Services\TicketService;
 use JeffersonGoncalves\HelpDesk\Tests\TestUser;
+use JeffersonGoncalves\PestPluginDatabaseMigrations\PackageMigrations;
 
 beforeEach(function () {
     $this->listener = app(ProcessInboundEmail::class);
@@ -185,6 +189,42 @@ it('keeps the link to a reply when its notification fails', function () {
 
     expect($email->fresh()->status)->toBe('processed')
         ->and($email->fresh()->comment_id)->toBe($ticket->comments()->sole()->id);
+
+    Exceptions::assertReported(RuntimeException::class);
+});
+
+it('waits for the commit on a separate help desk connection too', function () {
+    // The ticket and the link to it must share one transaction: a second one on
+    // the default connection would decide when the notification goes out.
+    //
+    // Laravel's own manager: the one RefreshDatabase installs takes the end of
+    // a nested transaction for the commit, on every connection.
+    $transactions = new DatabaseTransactionsManager;
+    $this->app->instance('db.transactions', $transactions);
+    DB::connection()->setTransactionManager($transactions);
+
+    config()->set('database.connections.help_desk_separate', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
+    config()->set('help-desk.connection', 'help_desk_separate');
+    $this->artisan('migrate', [
+        '--database' => 'help_desk_separate',
+        '--path' => PackageMigrations::stage($this->app, HelpDeskServiceProvider::class),
+        '--realpath' => true,
+    ])->run();
+
+    Exceptions::fake();
+    Department::factory()->create(['is_active' => true]);
+    Event::listen(TicketCreated::class, FailingNotificationListener::class);
+
+    $email = InboundEmail::factory()->create([
+        'from_address' => 'sender@example.com',
+        'text_body' => 'Please assist me.',
+    ]);
+
+    processEmail($email);
+
+    expect($email->fresh()->error_message)->toBeNull()
+        ->and($email->fresh()->status)->toBe('processed')
+        ->and($email->fresh()->ticket_id)->toBe(Ticket::sole()->id);
 
     Exceptions::assertReported(RuntimeException::class);
 });

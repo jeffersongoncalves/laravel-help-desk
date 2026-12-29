@@ -338,6 +338,8 @@ class Ticket extends Model
      * it fails, this instance does not keep changes the database does not have:
      * saving them again would then find nothing to save.
      *
+     * @internal
+     *
      * @template TReturn
      *
      * @param  Closure(): TReturn  $callback
