@@ -1253,6 +1253,8 @@ When an inbound email is received, the package resolves it to an existing ticket
 2. `References` header
 3. Subject line reference number (e.g., `HD-00001`)
 
+The headers match an earlier inbound email, or a notification of the ticket when `help-desk.email.threading_enabled` is on.
+
 If no match is found, a new ticket is created.
 
 The earlier message below a reply is left out when the mail client marks it with `>`, an "On ... wrote:" line or "Original Message". When the sender answers below or between lines marked with `>`, everything up to the last answer is kept.

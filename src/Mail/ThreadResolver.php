@@ -56,6 +56,11 @@ class ThreadResolver
             return $comment->ticket;
         }
 
+        // The Message-ID of a notification: the ticket's uuid and a suffix
+        if (preg_match('/^<?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-/i', trim($messageId), $matches)) {
+            return Ticket::where('uuid', strtolower($matches[1]))->first();
+        }
+
         return null;
     }
 
