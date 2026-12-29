@@ -57,6 +57,19 @@ it('keeps an auto-generated answer of the requester, and sends the requester not
     Notification::assertNothingSentTo($this->requester);
 });
 
+it('opens no other ticket when the ticket is deleted before the answer is processed', function () {
+    Event::forget(InboundEmailReceived::class);
+    $email = ($this->answer)([]);
+    $this->ticket->delete();
+
+    app(ProcessInboundEmail::class)->handle(new InboundEmailReceived($email));
+
+    expect($email->fresh()->status)->toBe('ignored')
+        ->and(Ticket::count())->toBe(0);
+
+    Notification::assertNothingSent();
+});
+
 it('still ignores an automatic reply that could be answered or that nobody typed', function (array $data) {
     expect(($this->answer)($data)->status)->toBe('ignored')
         ->and($this->ticket->comments()->count())->toBe(0)

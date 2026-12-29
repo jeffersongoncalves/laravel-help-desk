@@ -60,12 +60,19 @@ class ProcessInboundEmail implements ShouldQueue
             return;
         }
 
-        // Try to match to existing ticket
-        $ticket = $this->threadResolver->resolve([
+        // Try to match to existing ticket, unless the email was stored for one
+        $ticket = $inboundEmail->ticket_id ? $inboundEmail->ticket : $this->threadResolver->resolve([
             'in_reply_to' => $inboundEmail->in_reply_to,
             'references' => $inboundEmail->references,
             'subject' => $inboundEmail->subject,
         ]);
+
+        if ($inboundEmail->ticket_id && ! $ticket) {
+            // The ticket was deleted in the meantime
+            $inboundEmail->markIgnored();
+
+            return;
+        }
 
         if ($ticket) {
             // Add comment to existing ticket
