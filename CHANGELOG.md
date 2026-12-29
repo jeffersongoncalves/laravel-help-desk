@@ -10,6 +10,17 @@ Entries are appended automatically on release. For versions up to and including
 released before this file existed, see the
 [releases page](https://github.com/jeffersongoncalves/laravel-help-desk/releases).
 
+## v1.16.5 - 2026-12-29
+
+### Fixed
+
+- An answer written below or between the quoted lines of an email is no longer lost. It is kept together with the quote. Thanks @rcoenen. #111
+- The `On ... wrote:` line above a quote is removed when the mail client wraps it, and in French, Portuguese, Spanish, Italian, German, Dutch and Swedish. Thanks @rcoenen. #111
+- With the Resend driver, the quoted message is now removed from replies, as with the other drivers. Thanks @rcoenen. #111
+- An earlier message without `>` marks is still cut when it contains a marked quote of its own. #112
+
+When text follows the quote, such as a signature or a company footer, the quote is now stored in the comment too. An earlier message without `>` marks is only cut at an `On ... wrote:` line that has a year, a time and an address, or at `Original Message`.
+
 ## v1.16.4 - 2026-12-29
 
 ### Fixed
