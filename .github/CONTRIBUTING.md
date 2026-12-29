@@ -2,14 +2,21 @@
 
 Contributions are **welcome** and will be fully **credited**.
 
-Please read and understand the contribution guide before creating an issue or pull request.
+Please read and understand the contribution guide before creating a pull request.
 
 ## Procedure
 
-Before filing an issue:
+Issues are disabled on this repository, so proposals and fixes go through pull requests.
 
-- Attempt to replicate the problem, to ensure that it wasn't a coincidental incident.
-- Check to make sure your feature suggestion isn't already present within the project.
+For a change that touches the public API, the schema or default behaviour, open a **draft pull request** before writing the full implementation. Describe:
+
+- The problem it solves.
+- The proposed API, schema or default change.
+- Any upgrade impact.
+
+For a bug, open a pull request with a failing test that reproduces it, and the fix if you have one.
+
+Never report a security vulnerability in a pull request. Follow the [security policy](SECURITY.md) instead.
 
 Before submitting a pull request:
 
