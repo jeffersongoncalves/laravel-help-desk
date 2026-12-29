@@ -46,6 +46,36 @@ it('does not store duplicate emails with the same message id', function () {
     Event::assertDispatchedTimes(InboundEmailReceived::class, 1);
 });
 
+it('keeps an automatic reply without processing it', function (array $data) {
+    $email = $this->service->store(inboundData($data))->fresh();
+
+    expect($email->status)->toBe('ignored')
+        ->and($email->error_message)->toBe('Automatic reply, not added to a ticket.')
+        ->and($email->processed_at)->not->toBeNull();
+})->with([
+    'auto-replied' => [['auto_submitted' => 'auto-replied']],
+    'with parameters' => [['auto_submitted' => 'Auto-Replied; owner-email="jane@example.com"']],
+    'auto-generated, about a ticket' => [[
+        'auto_submitted' => 'auto-generated',
+        'in_reply_to' => '<rewritten-by-the-provider@example.com>',
+        'subject' => 'Automatic reply: New Comment on Ticket HD-00001',
+    ]],
+    'auto-generated, answering a notification' => [[
+        'auto_submitted' => 'auto-generated',
+        'in_reply_to' => '<0b9c2f5e-6f0a-4c55-9d1f-2f8f6c1f7a10-created@example.com>',
+        'subject' => 'Automatic reply: New Ticket Created: Printer on fire',
+    ]],
+]);
+
+it('processes an email that is not an automatic reply', function (array $data) {
+    expect($this->service->store(inboundData($data))->status)->toBe('pending');
+})->with([
+    'written by a person' => [['auto_submitted' => 'no', 'in_reply_to' => '<a@example.com>', 'subject' => 'Re: Ticket HD-00001']],
+    'without the header' => [['auto_submitted' => null]],
+    'an alert' => [['auto_submitted' => 'auto-generated', 'subject' => 'Disk full']],
+    'a follow-up of an alert' => [['auto_submitted' => 'auto-generated', 'in_reply_to' => '<alert-1@example.com>', 'subject' => 'Disk full']],
+]);
+
 it('marks an email as processed', function () {
     $email = InboundEmail::factory()->create();
     $ticket = Ticket::factory()->create();

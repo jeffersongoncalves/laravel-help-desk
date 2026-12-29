@@ -2,6 +2,7 @@
 
 namespace JeffersonGoncalves\HelpDesk\Services;
 
+use Illuminate\Support\Arr;
 use JeffersonGoncalves\HelpDesk\Events\InboundEmailReceived;
 use JeffersonGoncalves\HelpDesk\Models\InboundEmail;
 
@@ -15,11 +16,49 @@ class InboundEmailService
             return $existing;
         }
 
+        // Not a column: only needed to decide what happens to the email.
+        $autoSubmitted = Arr::pull($data, 'auto_submitted');
+
+        if ($this->isAutomaticReply($autoSubmitted, $data['in_reply_to'] ?? null, $data['subject'] ?? null)) {
+            $data = array_merge($data, [
+                'status' => 'ignored',
+                'error_message' => __('help-desk::emails.inbound.auto_reply'),
+                'processed_at' => now(),
+            ]);
+        }
+
         $inboundEmail = InboundEmail::create($data);
 
         event(new InboundEmailReceived($inboundEmail));
 
         return $inboundEmail;
+    }
+
+    /**
+     * An out-of-office answers the notifications of the help desk. As a comment
+     * it would notify the operators, and as a ticket it would be answered again.
+     */
+    protected function isAutomaticReply(?string $autoSubmitted, ?string $inReplyTo, ?string $subject): bool
+    {
+        // RFC 3834 allows parameters after the keyword.
+        $keyword = strtolower(trim(explode(';', $autoSubmitted ?? '')[0]));
+
+        if ($keyword === 'auto-replied') {
+            return true;
+        }
+
+        // Some mail servers mark an out-of-office like this, but so does a
+        // monitoring system whose alerts should become tickets. Only an answer
+        // to one of our own notifications is ignored.
+        if ($keyword !== 'auto-generated' || blank($inReplyTo)) {
+            return false;
+        }
+
+        $prefix = preg_quote(config('help-desk.ticket.reference_prefix', 'HD'), '/');
+
+        return preg_match('/'.$prefix.'-\d+/', $subject ?? '') === 1
+            // The Message-ID of a notification: the ticket's uuid and a suffix.
+            || preg_match('/^<?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i', trim($inReplyTo)) === 1;
     }
 
     public function markProcessed(InboundEmail $inboundEmail, ?int $ticketId = null, ?int $commentId = null): void

@@ -34,6 +34,7 @@ class MailgunWebhookController extends Controller
             'message_id' => $parsedEmail['message_id'],
             'in_reply_to' => $parsedEmail['in_reply_to'],
             'references' => $parsedEmail['references'],
+            'auto_submitted' => $parsedEmail['auto_submitted'],
             'from_address' => $parsedEmail['from_address'],
             'from_name' => $parsedEmail['from_name'],
             'to_addresses' => $parsedEmail['to_addresses'],

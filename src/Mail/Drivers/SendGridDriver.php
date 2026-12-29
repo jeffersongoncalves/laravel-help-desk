@@ -31,6 +31,7 @@ class SendGridDriver implements EmailDriver
             'message_id' => $this->extractHeader($payload, 'Message-ID'),
             'in_reply_to' => $this->extractHeader($payload, 'In-Reply-To'),
             'references' => $this->extractHeader($payload, 'References'),
+            'auto_submitted' => $this->extractHeader($payload, 'Auto-Submitted'),
             'from' => $payload['from'] ?? null,
             'to_addresses' => $envelope['to'] ?? (isset($payload['to']) ? [$payload['to']] : []),
             'cc_addresses' => isset($payload['cc']) ? [$payload['cc']] : [],

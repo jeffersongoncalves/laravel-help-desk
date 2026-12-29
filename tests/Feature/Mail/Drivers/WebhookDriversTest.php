@@ -1,10 +1,49 @@
 <?php
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use JeffersonGoncalves\HelpDesk\Http\Controllers\MailgunWebhookController;
+use JeffersonGoncalves\HelpDesk\Http\Controllers\PostmarkWebhookController;
+use JeffersonGoncalves\HelpDesk\Http\Controllers\ResendWebhookController;
+use JeffersonGoncalves\HelpDesk\Http\Controllers\SendGridWebhookController;
 use JeffersonGoncalves\HelpDesk\Mail\Drivers\MailgunDriver;
 use JeffersonGoncalves\HelpDesk\Mail\Drivers\PostmarkDriver;
 use JeffersonGoncalves\HelpDesk\Mail\Drivers\ResendDriver;
 use JeffersonGoncalves\HelpDesk\Mail\Drivers\SendGridDriver;
+use JeffersonGoncalves\HelpDesk\Models\InboundEmail;
+
+it('ignores an automatic reply that comes in through a webhook', function (string $controller, array $payload) {
+    config()->set('help-desk.email.inbound.resend.api_key', 're_test_key');
+    Http::fake(['api.resend.com/*' => Http::response([
+        'text' => 'I am away',
+        'headers' => ['auto-submitted' => 'auto-replied'],
+    ])]);
+
+    app($controller)(Request::create('/', 'POST', $payload));
+
+    expect(InboundEmail::sole()->status)->toBe('ignored');
+})->with([
+    'mailgun, form post' => [MailgunWebhookController::class, [
+        'sender' => 'jane@example.com',
+        'message-headers' => json_encode([['Subject', 'Away'], ['Auto-Submitted', 'auto-replied']]),
+    ]],
+    'mailgun, json post' => [MailgunWebhookController::class, [
+        'sender' => 'jane@example.com',
+        'message-headers' => [['Auto-Submitted', 'auto-replied']],
+    ]],
+    'sendgrid' => [SendGridWebhookController::class, [
+        'from' => 'jane@example.com',
+        'headers' => "Message-ID: <a@sg>\nAuto-Submitted: auto-replied\nSubject: Away",
+    ]],
+    'postmark' => [PostmarkWebhookController::class, [
+        'From' => 'jane@example.com',
+        'Headers' => [['Name' => 'Auto-Submitted', 'Value' => 'auto-replied']],
+    ]],
+    'resend' => [ResendWebhookController::class, [
+        'type' => 'email.received',
+        'data' => ['email_id' => 'email_123', 'message_id' => '<a@resend>', 'from' => 'jane@example.com'],
+    ]],
+]);
 
 it('parses a mailgun webhook payload', function () {
     $parsed = (new MailgunDriver)->parseWebhookPayload([

@@ -76,6 +76,7 @@ class ResendDriver implements EmailDriver
             'headers' => $data['headers'] ?? [],
             'in_reply_to' => $this->extractHeader($data['headers'] ?? [], 'In-Reply-To'),
             'references' => $this->extractHeader($data['headers'] ?? [], 'References'),
+            'auto_submitted' => $this->extractHeader($data['headers'] ?? [], 'Auto-Submitted'),
         ];
     }
 

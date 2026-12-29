@@ -1255,6 +1255,12 @@ When an inbound email is received, the package resolves it to an existing ticket
 
 If no match is found, a new ticket is created.
 
+### Automatic Replies
+
+An out-of-office does not become a ticket or a comment. The email is kept as an `InboundEmail` with the status `ignored`, until `help-desk:clean-emails` deletes it. This applies to:
+- Every email with the header `Auto-Submitted: auto-replied`
+- An email with `Auto-Submitted: auto-generated` that answers a help desk notification. Any other, such as an alert of a monitoring system, is processed as usual
+
 ## Artisan Commands
 
 ```bash

@@ -63,6 +63,7 @@ class PollImapMailboxCommand extends Command
                         'message_id' => $parsed['message_id'],
                         'in_reply_to' => $parsed['in_reply_to'],
                         'references' => $parsed['references'],
+                        'auto_submitted' => $parsed['auto_submitted'],
                         'from_address' => $parsed['from_address'],
                         'from_name' => $parsed['from_name'],
                         'to_addresses' => $parsed['to_addresses'],
