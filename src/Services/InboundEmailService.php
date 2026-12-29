@@ -4,6 +4,7 @@ namespace JeffersonGoncalves\HelpDesk\Services;
 
 use Illuminate\Support\Arr;
 use JeffersonGoncalves\HelpDesk\Events\InboundEmailReceived;
+use JeffersonGoncalves\HelpDesk\Mail\ThreadResolver;
 use JeffersonGoncalves\HelpDesk\Models\InboundEmail;
 
 class InboundEmailService
@@ -19,7 +20,8 @@ class InboundEmailService
         // Not a column: only needed to decide what happens to the email.
         $autoSubmitted = Arr::pull($data, 'auto_submitted');
 
-        if ($this->isAutomaticReply($autoSubmitted, $data['in_reply_to'] ?? null, $data['subject'] ?? null)) {
+        if ($this->isAutomaticReply($autoSubmitted, $data['in_reply_to'] ?? null, $data['subject'] ?? null)
+            && ! $this->mayBeTypedByRequester($autoSubmitted, $data)) {
             $data = array_merge($data, [
                 'status' => 'ignored',
                 'error_message' => __('help-desk::emails.inbound.auto_reply'),
@@ -40,8 +42,7 @@ class InboundEmailService
      */
     protected function isAutomaticReply(?string $autoSubmitted, ?string $inReplyTo, ?string $subject): bool
     {
-        // RFC 3834 allows parameters after the keyword.
-        $keyword = strtolower(trim(explode(';', $autoSubmitted ?? '')[0]));
+        $keyword = $this->autoSubmittedKeyword($autoSubmitted);
 
         if ($keyword === 'auto-replied') {
             return true;
@@ -59,6 +60,29 @@ class InboundEmailService
         return preg_match('/'.$prefix.'-\d+/', $subject ?? '') === 1
             // The Message-ID of a notification: the ticket's uuid and a suffix.
             || preg_match('/^<?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i', trim($inReplyTo)) === 1;
+    }
+
+    /**
+     * Other help desks send what a person typed as "auto-generated" too, so an
+     * answer of the requester is kept as a comment. That notifies the operators
+     * but not the requester, so their out-of-office gets nothing to answer.
+     */
+    protected function mayBeTypedByRequester(?string $autoSubmitted, array $data): bool
+    {
+        if ($this->autoSubmittedKeyword($autoSubmitted) !== 'auto-generated') {
+            return false;
+        }
+
+        $sender = config('help-desk.models.user')::where('email', $data['from_address'] ?? '')->first();
+
+        return $sender !== null
+            && app(ThreadResolver::class)->resolve($data)?->isRequester($sender) === true;
+    }
+
+    protected function autoSubmittedKeyword(?string $autoSubmitted): string
+    {
+        // RFC 3834 allows parameters after the keyword.
+        return strtolower(trim(explode(';', $autoSubmitted ?? '')[0]));
     }
 
     public function markProcessed(InboundEmail $inboundEmail, ?int $ticketId = null, ?int $commentId = null): void

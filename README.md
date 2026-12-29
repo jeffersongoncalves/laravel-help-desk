@@ -1257,9 +1257,11 @@ If no match is found, a new ticket is created.
 
 ### Automatic Replies
 
-An out-of-office does not become a ticket or a comment. The email is kept as an `InboundEmail` with the status `ignored`, until `help-desk:clean-emails` deletes it. This applies to:
+An automatic reply, such as an out-of-office, does not become a ticket or a comment. The email is kept as an `InboundEmail` with the status `ignored`, until `help-desk:clean-emails` deletes it. This applies to:
 - Every email with the header `Auto-Submitted: auto-replied`
 - An email with `Auto-Submitted: auto-generated` that answers a help desk notification. Any other, such as an alert of a monitoring system, is processed as usual
+
+There is one exception: an `auto-generated` answer of the requester to their own ticket becomes a comment, because other help desks mark what a person typed like this too.
 
 ## Artisan Commands
 
