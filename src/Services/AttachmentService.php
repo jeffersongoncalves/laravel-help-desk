@@ -15,6 +15,7 @@ use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketAttachment;
 use JeffersonGoncalves\HelpDesk\Models\TicketComment;
 use JeffersonGoncalves\HelpDesk\Support\StoredFiles;
+use RuntimeException;
 
 class AttachmentService implements AttachmentRepository
 {
@@ -58,9 +59,7 @@ class AttachmentService implements AttachmentRepository
         ];
 
         return $this->record($ticket, $attributes, function () use ($disk, $destination, $filePath) {
-            Storage::disk($disk)->put($destination, file_get_contents($filePath));
-
-            return $destination;
+            return Storage::disk($disk)->put($destination, file_get_contents($filePath)) ? $destination : false;
         });
     }
 
@@ -73,11 +72,14 @@ class AttachmentService implements AttachmentRepository
         // The file is stored inside the transaction, so that one that cannot
         // begin leaves nothing behind.
         return $ticket->runInTransaction(function () use ($ticket, $attributes, $store) {
-            $attributes['file_path'] = $store();
+            $path = $store();
 
-            if (is_string($attributes['file_path'])) {
-                StoredFiles::add($attributes['disk'], $attributes['file_path']);
+            if ($path === false) {
+                throw new RuntimeException("Could not store the attachment [{$attributes['file_name']}] on disk [{$attributes['disk']}].");
             }
+
+            StoredFiles::add($attributes['disk'], $path);
+            $attributes['file_path'] = $path;
 
             $attachment = $ticket->attachments()->create($attributes);
 

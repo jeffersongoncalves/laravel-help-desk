@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -64,9 +65,9 @@ afterEach(function () {
     Event::forget('eloquent.created: '.TicketComment::class);
 });
 
-function failOn(string $event, string $message = 'Listener failed'): void
+function failOn(string $event): void
 {
-    Event::listen($event, fn () => throw new RuntimeException($message));
+    Event::listen($event, fn () => throw new RuntimeException('Listener failed'));
 }
 
 it('rolls back a new ticket on the help desk connection', function () {
@@ -312,16 +313,19 @@ it('keeps the file of a stored reply when the same upload is sent again and that
         ->and(Storage::disk('local')->allFiles())->toHaveCount(1);
 });
 
-it('keeps the file when Laravel leaves the attachment of a nested transaction', function () {
-    Storage::fake('local');
-    failOn(AttachmentAdded::class, 'database is locked');
-    Event::listen(TicketCreated::class, fn (TicketCreated $event) => rescue(fn () => app(AttachmentService::class)
-        ->store($event->ticket, $this->photo['attachments'][0], $this->user), report: false));
+it('stores no attachment when the disk refuses the file', function (Closure $store) {
+    $ticket = app(TicketService::class)->create($this->data, $this->user);
+    Storage::set('local', Mockery::mock(Filesystem::class, ['put' => false, 'putFileAs' => false]));
+    Event::fake([AttachmentAdded::class]);
 
-    app(TicketService::class)->create($this->data, $this->user);
-
-    expect(TicketAttachment::count())->toBe(count(Storage::disk('local')->allFiles()));
-});
+    expect(fn () => $store->call($this, $ticket))
+        ->toThrow(RuntimeException::class, 'Could not store the attachment [photo.txt] on disk [local].')
+        ->and(TicketAttachment::count())->toBe(0);
+    Event::assertNotDispatched(AttachmentAdded::class);
+})->with([
+    'an upload' => [fn ($ticket) => app(AttachmentService::class)->store($ticket, $this->photo['attachments'][0], $this->user)],
+    'a path' => [fn ($ticket) => app(AttachmentService::class)->storeFromPath($ticket, __FILE__, 'photo.txt', 'text/plain', 1, $this->user)],
+]);
 
 it('can save again after a failed commit when a relation cannot be loaded', function () {
     $ticket = app(TicketService::class)->create($this->data, $this->user)->fresh();
