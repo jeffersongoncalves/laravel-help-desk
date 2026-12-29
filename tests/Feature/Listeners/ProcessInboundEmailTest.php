@@ -1,6 +1,12 @@
 <?php
 
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
+use JeffersonGoncalves\HelpDesk\Events\CommentAdded;
+use JeffersonGoncalves\HelpDesk\Events\InboundEmailProcessed;
 use JeffersonGoncalves\HelpDesk\Events\InboundEmailReceived;
+use JeffersonGoncalves\HelpDesk\Events\TicketCreated;
 use JeffersonGoncalves\HelpDesk\Listeners\ProcessInboundEmail;
 use JeffersonGoncalves\HelpDesk\Models\Department;
 use JeffersonGoncalves\HelpDesk\Models\InboundEmail;
@@ -126,4 +132,78 @@ it('skips emails that are not pending', function () {
     processEmail($email);
 
     expect(Ticket::count())->toBe(0);
+});
+
+class FailingNotificationListener implements ShouldQueueAfterCommit
+{
+    public function handle(): void
+    {
+        throw new RuntimeException('Mail server unavailable');
+    }
+}
+
+it('keeps the link to a new ticket when its notification fails', function () {
+    Exceptions::fake();
+    $processed = 0;
+    Event::listen(TicketCreated::class, FailingNotificationListener::class);
+    Event::listen(InboundEmailProcessed::class, function () use (&$processed) {
+        $processed++;
+    });
+
+    $email = InboundEmail::factory()->create([
+        'from_address' => 'sender@example.com',
+        'text_body' => 'Please assist me.',
+    ]);
+
+    processEmail($email);
+
+    expect($email->fresh()->status)->toBe('processed')
+        ->and($email->fresh()->ticket_id)->toBe(Ticket::sole()->id)
+        ->and($processed)->toBe(1);
+
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'Mail server unavailable');
+});
+
+it('keeps the link to a reply when its notification fails', function () {
+    Exceptions::fake();
+    Event::listen(CommentAdded::class, FailingNotificationListener::class);
+
+    $ticket = app(TicketService::class)->create([
+        'title' => 'Original ticket',
+        'description' => 'Original body',
+        'department_id' => $this->department->id,
+        'email_message_id' => '<original@example.com>',
+    ], $this->user);
+
+    $email = InboundEmail::factory()->create([
+        'from_address' => 'sender@example.com',
+        'in_reply_to' => '<original@example.com>',
+        'text_body' => 'Here is my reply.',
+    ]);
+
+    processEmail($email);
+
+    expect($email->fresh()->status)->toBe('processed')
+        ->and($email->fresh()->comment_id)->toBe($ticket->comments()->sole()->id);
+
+    Exceptions::assertReported(RuntimeException::class);
+});
+
+it('stores no ticket when the inbound email cannot be linked to it', function () {
+    $email = InboundEmail::factory()->create([
+        'from_address' => 'sender@example.com',
+        'text_body' => 'Please assist me.',
+    ]);
+
+    InboundEmail::updating(function (InboundEmail $email) {
+        if ($email->status === 'processed') {
+            throw new RuntimeException('Link failed');
+        }
+    });
+
+    processEmail($email);
+
+    expect(Ticket::count())->toBe(0)
+        ->and($email->fresh()->status)->toBe('failed')
+        ->and($email->fresh()->error_message)->toBe('Link failed');
 });
