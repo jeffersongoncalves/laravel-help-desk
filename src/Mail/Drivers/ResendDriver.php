@@ -60,7 +60,7 @@ class ResendDriver implements EmailDriver
     public function fetchEmailContent(string $emailId, string $apiKey): array
     {
         $response = Http::withToken($apiKey)
-            ->get("https://api.resend.com/emails/{$emailId}");
+            ->get("https://api.resend.com/emails/receiving/{$emailId}");
 
         if (! $response->successful()) {
             throw EmailProcessingException::parsingFailed(
@@ -80,12 +80,12 @@ class ResendDriver implements EmailDriver
     }
 
     /**
-     * Fetch attachment content from the Resend API.
+     * Fetch the attachments of a received email from the Resend API.
      */
     public function fetchAttachments(string $emailId, string $apiKey): array
     {
         $response = Http::withToken($apiKey)
-            ->get("https://api.resend.com/emails/{$emailId}/attachments");
+            ->get("https://api.resend.com/emails/receiving/{$emailId}/attachments");
 
         if (! $response->successful()) {
             return [];
@@ -133,9 +133,17 @@ class ResendDriver implements EmailDriver
         return false;
     }
 
+    /**
+     * Resend returns the headers as an object keyed by lowercase name. A list
+     * of name/value pairs is read as well.
+     */
     protected function extractHeader(array $headers, string $name): ?string
     {
-        foreach ($headers as $header) {
+        foreach ($headers as $key => $header) {
+            if (is_string($key) && is_string($header) && strcasecmp($key, $name) === 0) {
+                return $header;
+            }
+
             if (is_array($header) && isset($header['name']) && strcasecmp($header['name'], $name) === 0) {
                 return $header['value'] ?? null;
             }

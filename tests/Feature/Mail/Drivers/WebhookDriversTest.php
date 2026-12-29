@@ -107,9 +107,29 @@ it('parses a resend webhook payload from the data wrapper', function () {
 
 it('fetches resend email content via the api', function () {
     Http::fake([
-        'api.resend.com/emails/email_123' => Http::response([
+        'api.resend.com/emails/receiving/email_123' => Http::response([
             'text' => 'Fetched text body',
             'html' => '<p>Fetched HTML</p>',
+            'headers' => [
+                'in-reply-to' => '<reply@resend>',
+                'references' => '<first@resend> <reply@resend>',
+            ],
+        ], 200),
+        '*' => Http::response(status: 404),
+    ]);
+
+    $content = (new ResendDriver)->fetchEmailContent('email_123', 're_test_key');
+
+    expect($content)
+        ->text_body->toBe('Fetched text body')
+        ->html_body->toBe('<p>Fetched HTML</p>')
+        ->in_reply_to->toBe('<reply@resend>')
+        ->references->toBe('<first@resend> <reply@resend>');
+});
+
+it('reads resend headers given as name and value pairs', function () {
+    Http::fake([
+        'api.resend.com/emails/receiving/email_123' => Http::response([
             'headers' => [
                 ['name' => 'In-Reply-To', 'value' => '<reply@resend>'],
             ],
@@ -118,10 +138,20 @@ it('fetches resend email content via the api', function () {
 
     $content = (new ResendDriver)->fetchEmailContent('email_123', 're_test_key');
 
-    expect($content)
-        ->text_body->toBe('Fetched text body')
-        ->html_body->toBe('<p>Fetched HTML</p>')
-        ->in_reply_to->toBe('<reply@resend>');
+    expect($content['in_reply_to'])->toBe('<reply@resend>');
+});
+
+it('fetches the attachments of a received resend email', function () {
+    Http::fake([
+        'api.resend.com/emails/receiving/email_123/attachments' => Http::response([
+            'data' => [['id' => 'att_1', 'filename' => 'file.pdf']],
+        ], 200),
+        '*' => Http::response(status: 404),
+    ]);
+
+    $attachments = (new ResendDriver)->fetchAttachments('email_123', 're_test_key');
+
+    expect($attachments)->toBe([['id' => 'att_1', 'filename' => 'file.pdf']]);
 });
 
 it('verifies a valid resend svix signature', function () {
