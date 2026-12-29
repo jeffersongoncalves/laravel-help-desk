@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -18,7 +19,6 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use JeffersonGoncalves\HelpDesk\Concerns\ResolvesMorphedIdentity;
@@ -26,6 +26,7 @@ use JeffersonGoncalves\HelpDesk\Concerns\UsesHelpDeskConnection;
 use JeffersonGoncalves\HelpDesk\Database\Factories\TicketFactory;
 use JeffersonGoncalves\HelpDesk\Enums\TicketPriority;
 use JeffersonGoncalves\HelpDesk\Enums\TicketStatus;
+use JeffersonGoncalves\HelpDesk\Support\StoredFiles;
 use Throwable;
 
 /**
@@ -88,9 +89,6 @@ class Ticket extends Model
     public const SORTABLE = ['created_at', 'last_replied_at', 'priority', 'status'];
 
     protected $table = 'help_desk_tickets';
-
-    /** @var list<array{string, string}> */
-    protected array $storedFiles = [];
 
     /** @var (Closure(Ticket, object, bool): string)|null */
     protected static ?Closure $notificationUrlResolver = null;
@@ -350,54 +348,58 @@ class Ticket extends Model
         $state = get_object_vars($this);
         $unsaved = $this->getDirty();
         $finished = false;
+        $storedFiles = StoredFiles::open($this->getConnection());
 
         try {
-            return $this->getConnection()->transaction(function () use ($callback, &$finished) {
+            $result = $this->getConnection()->transaction(function () use ($callback, &$finished) {
                 $result = $callback();
                 $finished = true;
 
                 return $result;
             });
         } catch (Throwable $exception) {
-            $storedFiles = $this->storedFiles;
-
             if ($finished) {
                 // The commit failed, or a listener that waited for it did:
                 // only the database knows which.
-                rescue(fn () => $this->refreshKeeping($unsaved, $state['original']), report: false);
-                $this->changes = $state['changes'];
+                $this->restoreFromDatabase($state, $unsaved);
             } else {
-                foreach ($state as $property => $value) {
-                    $this->{$property} = $value;
-                }
+                $this->restoreState($state);
             }
 
-            foreach ($storedFiles as [$disk, $path]) {
-                // A failure here must not replace the exception that led to it.
-                rescue(fn () => $this->deleteOrphanedFile($disk, $path));
-            }
+            $storedFiles->deleteOrphans();
 
             throw $exception;
+        }
+
+        $storedFiles->keep();
+
+        return $result;
+    }
+
+    /** @param  array<string, mixed>  $state */
+    protected function restoreState(array $state): void
+    {
+        foreach ($state as $property => $value) {
+            $this->{$property} = $value;
         }
     }
 
     /**
-     * Remember a file stored for an attachment of this ticket, so that
-     * runInTransaction() can delete it when the attachment is rolled back.
+     * @param  array<string, mixed>  $state
+     * @param  array<string, mixed>  $unsaved
      */
-    public function trackStoredFile(string $disk, string $path): void
+    protected function restoreFromDatabase(array $state, array $unsaved): void
     {
-        $this->storedFiles[] = [$disk, $path];
-    }
-
-    protected function deleteOrphanedFile(string $disk, string $path): void
-    {
-        // Not from a read replica: one that lags does not have the row yet.
-        $attachments = TicketAttachment::on($this->getConnectionName())->useWritePdo();
-
-        if ($attachments->where('disk', $disk)->where('file_path', $path)->doesntExist()) {
-            Storage::disk($disk)->delete($path);
+        try {
+            $this->refreshKeeping($unsaved, $state['original']);
+        } catch (ModelNotFoundException) {
+            // A new ticket that was not committed.
+            $this->restoreState($state);
+        } catch (Throwable) {
+            // The database cannot tell. The caller gets the first exception.
         }
+
+        $this->changes = $state['changes'];
     }
 
     /**
@@ -408,13 +410,18 @@ class Ticket extends Model
      */
     protected function refreshKeeping(array $unsaved, array $original): void
     {
-        $this->refresh();
+        // Not refresh(): when a relation cannot be loaded again, that leaves
+        // the new values as the original ones.
+        $stored = $this->newQueryWithoutScopes()->useWritePdo()->findOrFail($this->getKey());
+        $this->setRawAttributes($stored->getAttributes(), true);
 
         foreach ($unsaved as $key => $value) {
-            $stored = $this->attributes[$key] ?? null;
+            $current = $this->attributes[$key] ?? null;
             $this->attributes[$key] = $original[$key] ?? null;
-            $this->attributes[$key] = $this->originalIsEquivalent($key) ? $value : $stored;
+            $this->attributes[$key] = $this->originalIsEquivalent($key) ? $value : $current;
         }
+
+        $this->load(array_keys($this->relations));
     }
 
     /** @return HasMany<TicketComment, $this> */

@@ -2,6 +2,7 @@
 
 namespace JeffersonGoncalves\HelpDesk\Services;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -13,6 +14,7 @@ use JeffersonGoncalves\HelpDesk\Exceptions\TicketNotFoundException;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketAttachment;
 use JeffersonGoncalves\HelpDesk\Models\TicketComment;
+use JeffersonGoncalves\HelpDesk\Support\StoredFiles;
 
 class AttachmentService implements AttachmentRepository
 {
@@ -32,10 +34,7 @@ class AttachmentService implements AttachmentRepository
             'metadata' => ['uploader' => TicketAttachment::snapshotOf($uploadedBy)],
         ];
 
-        // Last, so that nothing above can fail with the file already stored.
-        $attributes['file_path'] = $file->store($path.'/'.$ticket->uuid, $disk);
-
-        return $this->record($ticket, $attributes);
+        return $this->record($ticket, $attributes, fn () => $file->store($path.'/'.$ticket->uuid, $disk));
     }
 
     public function storeFromPath(Ticket $ticket, string $filePath, string $fileName, string $mimeType, int $fileSize, Model $uploadedBy, ?TicketComment $comment = null): TicketAttachment
@@ -52,26 +51,34 @@ class AttachmentService implements AttachmentRepository
             'uploaded_by_type' => $uploadedBy->getMorphClass(),
             'uploaded_by_id' => $uploadedBy->getKey(),
             'file_name' => $fileName,
-            'file_path' => $destination,
             'disk' => $disk,
             'mime_type' => $mimeType,
             'file_size' => $fileSize,
             'metadata' => ['uploader' => TicketAttachment::snapshotOf($uploadedBy)],
         ];
 
-        Storage::disk($disk)->put($destination, file_get_contents($filePath));
+        return $this->record($ticket, $attributes, function () use ($disk, $destination, $filePath) {
+            Storage::disk($disk)->put($destination, file_get_contents($filePath));
 
-        return $this->record($ticket, $attributes);
+            return $destination;
+        });
     }
 
     /**
      * @param  array<string, mixed>  $attributes
+     * @param  Closure(): (string|false)  $store  Stores the file and returns its path.
      */
-    protected function record(Ticket $ticket, array $attributes): TicketAttachment
+    protected function record(Ticket $ticket, array $attributes, Closure $store): TicketAttachment
     {
-        $ticket->trackStoredFile($attributes['disk'], $attributes['file_path']);
+        // The file is stored inside the transaction, so that one that cannot
+        // begin leaves nothing behind.
+        return $ticket->runInTransaction(function () use ($ticket, $attributes, $store) {
+            $attributes['file_path'] = $store();
 
-        return $ticket->runInTransaction(function () use ($ticket, $attributes) {
+            if (is_string($attributes['file_path'])) {
+                StoredFiles::add($attributes['disk'], $attributes['file_path']);
+            }
+
             $attachment = $ticket->attachments()->create($attributes);
 
             event(new AttachmentAdded($ticket, $attachment));

@@ -19,8 +19,7 @@ class LogTicketHistory
 {
     public function handleTicketCreated(TicketCreated $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->ticket->user_type,
             'performer_id' => $event->ticket->user_id,
             'action' => HistoryAction::Created,
@@ -31,8 +30,7 @@ class LogTicketHistory
 
     public function handleTicketStatusChanged(TicketStatusChanged $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->performer?->getMorphClass(),
             'performer_id' => $event->performer?->getKey(),
             'action' => HistoryAction::StatusChanged,
@@ -46,8 +44,7 @@ class LogTicketHistory
 
     public function handleTicketPriorityChanged(TicketPriorityChanged $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->performer?->getMorphClass(),
             'performer_id' => $event->performer?->getKey(),
             'action' => HistoryAction::PriorityChanged,
@@ -61,8 +58,7 @@ class LogTicketHistory
 
     public function handleTicketAssigned(TicketAssigned $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->assignedBy?->getMorphClass(),
             'performer_id' => $event->assignedBy?->getKey(),
             'action' => HistoryAction::Assigned,
@@ -75,8 +71,7 @@ class LogTicketHistory
 
     public function handleTicketClosed(TicketClosed $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->closedBy?->getMorphClass(),
             'performer_id' => $event->closedBy?->getKey(),
             'action' => HistoryAction::Closed,
@@ -87,8 +82,7 @@ class LogTicketHistory
 
     public function handleTicketReopened(TicketReopened $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->reopenedBy?->getMorphClass(),
             'performer_id' => $event->reopenedBy?->getKey(),
             'action' => HistoryAction::Reopened,
@@ -99,8 +93,7 @@ class LogTicketHistory
 
     public function handleCommentAdded(CommentAdded $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->comment->author_type,
             'performer_id' => $event->comment->author_id,
             'action' => HistoryAction::CommentAdded,
@@ -114,8 +107,7 @@ class LogTicketHistory
 
     public function handleAttachmentAdded(AttachmentAdded $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->attachment->uploaded_by_type,
             'performer_id' => $event->attachment->uploaded_by_id,
             'action' => HistoryAction::AttachmentAdded,
@@ -129,8 +121,7 @@ class LogTicketHistory
 
     public function handleAttachmentRemoved(AttachmentRemoved $event): void
     {
-        TicketHistory::create([
-            'ticket_id' => $event->ticket->id,
+        $event->ticket->history()->create([
             'performer_type' => $event->removedBy?->getMorphClass(),
             'performer_id' => $event->removedBy?->getKey(),
             'action' => HistoryAction::AttachmentRemoved,

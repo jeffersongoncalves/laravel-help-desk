@@ -4,16 +4,19 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use JeffersonGoncalves\HelpDesk\Enums\HistoryAction;
 use JeffersonGoncalves\HelpDesk\Enums\TicketStatus;
 use JeffersonGoncalves\HelpDesk\Events\AttachmentAdded;
 use JeffersonGoncalves\HelpDesk\Events\CommentAdded;
 use JeffersonGoncalves\HelpDesk\Events\TicketCreated;
 use JeffersonGoncalves\HelpDesk\Events\TicketUpdated;
 use JeffersonGoncalves\HelpDesk\HelpDeskServiceProvider;
+use JeffersonGoncalves\HelpDesk\Listeners\LogTicketHistory;
 use JeffersonGoncalves\HelpDesk\Models\Department;
 use JeffersonGoncalves\HelpDesk\Models\Ticket;
 use JeffersonGoncalves\HelpDesk\Models\TicketAttachment;
 use JeffersonGoncalves\HelpDesk\Models\TicketComment;
+use JeffersonGoncalves\HelpDesk\Models\TicketHistory;
 use JeffersonGoncalves\HelpDesk\Services\AttachmentService;
 use JeffersonGoncalves\HelpDesk\Services\CommentService;
 use JeffersonGoncalves\HelpDesk\Services\TicketService;
@@ -61,9 +64,9 @@ afterEach(function () {
     Event::forget('eloquent.created: '.TicketComment::class);
 });
 
-function failOn(string $event): void
+function failOn(string $event, string $message = 'Listener failed'): void
 {
-    Event::listen($event, fn () => throw new RuntimeException('Listener failed'));
+    Event::listen($event, fn () => throw new RuntimeException($message));
 }
 
 it('rolls back a new ticket on the help desk connection', function () {
@@ -214,12 +217,52 @@ it('keeps unsaved values when the commit fails, so that a retry saves them', fun
         ->description->toBe('Not saved yet');
 });
 
+it('leaves a new ticket unsaved when the commit fails, so that saving it again inserts it', function () {
+    Event::listen(TicketCreated::class, function (TicketCreated $event) {
+        $this->ticket = $event->ticket;
+    });
+    DB::connection('help_desk_separate')->getPdo()->failOnCommit = true;
+
+    expect(fn () => app(TicketService::class)->create($this->data, $this->user))
+        ->toThrow(PDOException::class, 'Commit failed')
+        ->and($this->ticket->exists)->toBeFalse();
+
+    DB::connection('help_desk_separate')->getPdo()->failOnCommit = false;
+    $this->ticket->fill($this->data)->forceFill(['user_type' => $this->user->getMorphClass(), 'user_id' => $this->user->id])->save();
+
+    expect(Ticket::sole()->title)->toBe('Printer on fire');
+});
+
+it('leaves no file behind when the transaction cannot begin', function () {
+    Storage::fake('local');
+    $ticket = app(TicketService::class)->create($this->data, $this->user);
+
+    $ticket->getConnection()->beforeStartingTransaction(fn () => throw new RuntimeException('Database is away'));
+
+    expect(fn () => app(AttachmentService::class)->store($ticket, $this->photo['attachments'][0], $this->user))
+        ->toThrow(RuntimeException::class, 'Database is away')
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('keeps the file of a stored attachment when a later change on another connection fails', function () {
+    Storage::fake('local');
+    $ticket = app(TicketService::class)->create($this->data, $this->user);
+    app(AttachmentService::class)->store($ticket, $this->photo['attachments'][0], $this->user);
+
+    failOn(TicketUpdated::class);
+    $ticket->setConnection(config('database.default'));
+
+    expect(fn () => app(TicketService::class)->update($ticket, ['title' => 'Printer is fine']))
+        ->toThrow(RuntimeException::class, 'Listener failed')
+        ->and(Storage::disk('local')->allFiles())->toHaveCount(1);
+});
+
 it('leaves no file of a listener behind when a later listener fails', function (string $event, Closure $change) {
     Storage::fake('local');
     $ticket = app(TicketService::class)->create($this->data, $this->user);
 
     Event::listen($event, fn (object $event) => app(AttachmentService::class)
-        ->store($event->ticket, $this->photo['attachments'][0], $this->user));
+        ->store(Ticket::findOrFail($event->ticket->id), $this->photo['attachments'][0], $this->user));
     failOn($event);
 
     expect(fn () => $change->call($this, $ticket))
@@ -236,6 +279,8 @@ it('writes a reply on the connection of the ticket when that is another one', fu
     Storage::fake('local');
     $ticket = app(TicketService::class)->create($this->data, $this->user);
 
+    // The suite boots with help-desk.register_default_listeners off.
+    Event::subscribe(LogTicketHistory::class);
     config()->set('help-desk.connection', config('database.default'));
     $ticket->setConnection('help_desk_separate');
 
@@ -249,5 +294,45 @@ it('writes a reply on the connection of the ticket when that is another one', fu
         ->and(TicketComment::count())->toBe(0)
         ->and(TicketAttachment::count())->toBe(0)
         ->and(TicketComment::on('help_desk_separate')->count())->toBe(2)
-        ->and(TicketAttachment::on('help_desk_separate')->count())->toBe(1);
+        ->and(TicketAttachment::on('help_desk_separate')->count())->toBe(1)
+        ->and(TicketHistory::count())->toBe(0)
+        ->and($ticket->history->pluck('action')->all())->toContain(HistoryAction::CommentAdded, HistoryAction::AttachmentAdded);
+});
+
+it('keeps the file of a stored reply when the same upload is sent again and that fails', function () {
+    Storage::fake('local');
+    $ticket = app(TicketService::class)->create($this->data, $this->user);
+
+    app(CommentService::class)->addReply($ticket, $this->user, 'See the photo', $this->photo);
+    failOn(CommentAdded::class);
+
+    expect(fn () => app(CommentService::class)->addReply($ticket, $this->user, 'See the photo', $this->photo))
+        ->toThrow(RuntimeException::class, 'Listener failed')
+        ->and(TicketAttachment::count())->toBe(1)
+        ->and(Storage::disk('local')->allFiles())->toHaveCount(1);
+});
+
+it('keeps the file when Laravel leaves the attachment of a nested transaction', function () {
+    Storage::fake('local');
+    failOn(AttachmentAdded::class, 'database is locked');
+    Event::listen(TicketCreated::class, fn (TicketCreated $event) => rescue(fn () => app(AttachmentService::class)
+        ->store($event->ticket, $this->photo['attachments'][0], $this->user), report: false));
+
+    app(TicketService::class)->create($this->data, $this->user);
+
+    expect(TicketAttachment::count())->toBe(count(Storage::disk('local')->allFiles()));
+});
+
+it('can save again after a failed commit when a relation cannot be loaded', function () {
+    $ticket = app(TicketService::class)->create($this->data, $this->user)->fresh();
+    $ticket->setRelation('user', $this->user);
+
+    $ticket->getConnection()->getPdo()->failOnCommit = true;
+    expect(fn () => $ticket->runInTransaction(fn () => $ticket->update(['title' => 'Printer is fine'])))
+        ->toThrow(PDOException::class, 'Commit failed');
+
+    $ticket->getConnection()->getPdo()->failOnCommit = false;
+    $ticket->update(['title' => 'Printer is fine']);
+
+    expect($ticket->fresh()->title)->toBe('Printer is fine');
 });
